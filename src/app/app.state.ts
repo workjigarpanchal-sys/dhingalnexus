@@ -1,0 +1,208 @@
+import { Injectable, signal } from '@angular/core';
+import {
+  apiFetch,
+  getCookieConsent,
+  saveCookieConsent,
+  trackPageView,
+} from '../lib/security.ts';
+import type {
+  BlogPost,
+  CareerRole,
+  CmsPage,
+  CookieConsentState,
+  FaqItem,
+  PublicRoute,
+  SeoConfig,
+  SiteSettings,
+  Testimonial,
+} from '../types.ts';
+
+interface BootstrapResponse {
+  settings: SiteSettings | null;
+  seo: SeoConfig[];
+  testimonials: Testimonial[];
+  faqs: FaqItem[];
+  pages: CmsPage[];
+  posts: BlogPost[];
+  roles: CareerRole[];
+}
+
+function routeFromHash(): PublicRoute {
+  if (typeof window === 'undefined') return 'home';
+  const clean = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+  const valid: PublicRoute[] = [
+    'home',
+    'services',
+    'about',
+    'insights',
+    'careers',
+    'contact',
+    'privacy',
+    'terms',
+    'cookies',
+    'admin',
+  ];
+  return valid.includes(clean as PublicRoute) ? (clean as PublicRoute) : 'home';
+}
+
+@Injectable({ providedIn: 'root' })
+export class AppStateService {
+  readonly route = signal<PublicRoute>(routeFromHash());
+  readonly prefillService = signal<string | undefined>(undefined);
+  readonly selectedPost = signal<BlogPost | null>(null);
+
+  readonly settings = signal<SiteSettings | null>(null);
+  readonly seoConfigs = signal<SeoConfig[]>([]);
+  readonly testimonials = signal<Testimonial[]>([]);
+  readonly faqs = signal<FaqItem[]>([]);
+  readonly pages = signal<CmsPage[]>([]);
+  readonly posts = signal<BlogPost[]>([]);
+  readonly roles = signal<CareerRole[]>([]);
+
+  readonly cookieConsent = signal<CookieConsentState>(getCookieConsent());
+  readonly cookieModalOpen = signal<boolean>(false);
+
+  private hashListenerBound = false;
+
+  init(): void {
+    if (!this.hashListenerBound && typeof window !== 'undefined') {
+      this.hashListenerBound = true;
+      window.addEventListener('hashchange', () => {
+        this.route.set(routeFromHash());
+        this.syncSeoTags();
+        this.trackCurrentRoute();
+      });
+    }
+    void this.loadPublicContent();
+    this.syncSeoTags();
+    this.trackCurrentRoute();
+  }
+
+  async loadPublicContent(): Promise<void> {
+    const res = await apiFetch<BootstrapResponse>('/api/site/bootstrap');
+    if (res.ok && res.data) {
+      this.settings.set(res.data.settings);
+      this.seoConfigs.set(res.data.seo || []);
+      this.testimonials.set(res.data.testimonials || []);
+      this.faqs.set(res.data.faqs || []);
+      this.pages.set(res.data.pages || []);
+      this.posts.set(res.data.posts || []);
+      this.roles.set(res.data.roles || []);
+      this.syncSeoTags();
+    }
+  }
+
+  navigate(nextRoute: PublicRoute, service?: string): void {
+    this.prefillService.set(service);
+    if (nextRoute !== 'insights') {
+      this.selectedPost.set(null);
+    }
+    this.route.set(nextRoute);
+    if (typeof window !== 'undefined') {
+      window.location.hash = nextRoute === 'home' ? '' : `#/${nextRoute}`;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    this.syncSeoTags();
+    this.trackCurrentRoute();
+  }
+
+  selectPost(post: BlogPost | null): void {
+    this.selectedPost.set(post);
+    this.syncSeoTags();
+    this.trackCurrentRoute();
+  }
+
+  openPostFromHome(post: BlogPost): void {
+    this.selectedPost.set(post);
+    this.navigate('insights');
+  }
+
+  saveConsent(choice: 'analytics' | 'essential'): void {
+    saveCookieConsent(choice);
+    this.cookieConsent.set(choice);
+    this.trackCurrentRoute();
+  }
+
+  getCmsPage(slug: CmsPage['slug']): CmsPage | undefined {
+    return this.pages().find((p) => p.slug === slug);
+  }
+
+  private syncSeoTags(): void {
+    if (typeof document === 'undefined') return;
+    const currentRoute = this.route();
+    if (currentRoute === 'admin') {
+      document.title = 'Admin Console | Dhingal Nexus';
+      return;
+    }
+
+    const post = this.selectedPost();
+    const s = this.settings();
+    const activeSeo = this.seoConfigs().find((c) => c.route_key === currentRoute);
+    const brandName = s?.brand_name || 'Dhingal Nexus';
+
+    const title =
+      currentRoute === 'insights' && post
+        ? `${post.title} | ${brandName}`
+        : activeSeo?.meta_title || `${brandName} — Enterprise AI & Engineering`;
+    const description =
+      currentRoute === 'insights' && post
+        ? post.excerpt
+        : activeSeo?.meta_description ||
+          'Autonomous AI agents, RAG pipelines, Geek+ robotics integration, and full-stack commerce engineering.';
+    const ogTitle =
+      currentRoute === 'insights' && post ? post.title : activeSeo?.og_title || title;
+    const ogDesc =
+      currentRoute === 'insights' && post
+        ? post.excerpt
+        : activeSeo?.og_description || description;
+
+    document.title = title;
+
+    const setMetaTag = (attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.querySelector(`meta[${attr}="${key}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    setMetaTag('name', 'description', description);
+    setMetaTag('property', 'og:title', ogTitle);
+    setMetaTag('property', 'og:description', ogDesc);
+  }
+
+  private trackCurrentRoute(): void {
+    const currentRoute = this.route();
+    if (currentRoute === 'admin') return;
+    const post = this.selectedPost();
+
+    const mapMeta: Record<
+      Exclude<PublicRoute, 'admin'>,
+      { path: string; title: string; type: 'pageview' | 'career_view' | 'service_view' | 'blog_view' }
+    > = {
+      home: { path: '/', title: 'Home', type: 'pageview' },
+      services: { path: '/services', title: 'What We Do & Industries', type: 'service_view' },
+      about: { path: '/about', title: 'About Dhingal Nexus', type: 'pageview' },
+      insights: {
+        path: post ? `/insights/${post.slug}` : '/insights',
+        title: post ? post.title : 'Engineering Blog',
+        type: 'blog_view',
+      },
+      careers: { path: '/careers', title: 'Careers at Dhingal Nexus', type: 'career_view' },
+      contact: { path: '/contact', title: 'Hire Us / Contact', type: 'pageview' },
+      privacy: { path: '/privacy', title: 'Legal & Privacy Policy', type: 'pageview' },
+      terms: { path: '/terms', title: 'Terms & Conditions', type: 'pageview' },
+      cookies: { path: '/cookies', title: 'Cookie Policy', type: 'pageview' },
+    };
+
+    const meta = mapMeta[currentRoute];
+    void trackPageView({
+      path: meta.path,
+      pageTitle: meta.title,
+      eventType: meta.type,
+      consent: this.cookieConsent(),
+    });
+  }
+}

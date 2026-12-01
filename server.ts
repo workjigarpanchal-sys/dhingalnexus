@@ -1,0 +1,138 @@
+import 'dotenv/config';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createServer as createViteServer } from 'vite';
+import { initializeDatabase } from './server/db.ts';
+import { createApiRouter } from './server/routes.ts';
+import { apiSecurityHeaders, getAllowedOrigins } from './server/security.ts';
+
+async function startServer() {
+  initializeDatabase();
+
+  const app = express();
+  const isProd = process.env.NODE_ENV === 'production';
+  const port = Number(process.env.PORT || 3000);
+
+  // Required for accurate req.ip / req.secure behind Cloud Run or reverse proxy
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  // Strict Helmet CSP & security headers
+  const frameAncestors =
+    process.env.STRICT_FRAMEGUARD === 'true'
+      ? ["'self'"]
+      : ["'self'", 'https://aistudio.google.com', 'https://*.usercontent.goog', 'https://*.cloud.google.com'];
+
+  const isHttpsDeployment = Boolean(process.env.APP_URL?.trim().startsWith('https://'));
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: isProd ? ["'self'"] : ["'self'", "'unsafe-inline'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+          imgSrc: ["'self'", 'data:', 'https:'],
+          connectSrc: isProd ? ["'self'"] : ["'self'", 'ws:', 'wss:'],
+          frameSrc: ["'self'", 'https://www.openstreetmap.org', 'https://calendly.com'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors,
+          upgradeInsecureRequests: isHttpsDeployment ? [] : null,
+        },
+      },
+      // Enforce X-Frame-Options: DENY on API responses (via apiSecurityHeaders) and in strict standalone mode
+      frameguard: process.env.STRICT_FRAMEGUARD === 'true' ? { action: 'deny' } : false,
+      xContentTypeOptions: true,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    })
+  );
+
+  // Strict CORS locked down to configured frontend origin + dev origin (never wildcard on auth endpoints)
+  const allowedOrigins = getAllowedOrigins();
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        const normalized = origin.replace(/\/$/, '');
+        if (allowedOrigins.includes(normalized)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error('Origin not allowed by CORS policy.'));
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Requested-With', 'X-Frame-Context'],
+    })
+  );
+
+  app.use(cookieParser());
+  app.use(express.json({ limit: '1mb' }));
+
+  // Mount hardened API routes
+  app.use('/api', apiSecurityHeaders, createApiRouter());
+
+  // Unmatched API endpoints return clean 404 JSON
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Serve frontend (Vite middleware in dev, static dist/ in production)
+  if (!isProd) {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    if (fs.existsSync(distDir)) {
+      app.use(express.static(distDir, { index: false }));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
+  }
+
+  // Global error handler — logs full detail server-side, never leaks stack traces or SQL errors
+  app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('[Server Error]', err);
+
+    if (err.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Malformed JSON request payload.' });
+      return;
+    }
+
+    if (err.message === 'Origin not allowed by CORS policy.') {
+      res.status(403).json({ error: 'Cross-origin request blocked.' });
+      return;
+    }
+
+    const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+    res.status(status).json({
+      error:
+        status < 500
+          ? err.message
+          : 'An unexpected server error occurred. Please try again later.',
+    });
+  });
+
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`Dhingal Nexus server listening on http://0.0.0.0:${port}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});
