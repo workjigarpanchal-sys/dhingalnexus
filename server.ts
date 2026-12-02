@@ -5,7 +5,6 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import helmet from 'helmet';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import { initializeDatabase } from './server/db.ts';
 import { createApiRouter } from './server/routes.ts';
 import { apiSecurityHeaders, getAllowedOrigins } from './server/security.ts';
@@ -24,7 +23,10 @@ async function startServer() {
   initializeDatabase();
 
   const app = express();
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.K_SERVICE) ||
+    process.env.npm_lifecycle_event === 'start';
   const port = resolveServerPort();
 
   // Required for accurate req.ip / req.secure behind Cloud Run or reverse proxy
@@ -99,14 +101,16 @@ async function startServer() {
 
   // Serve frontend (Vite middleware initialized asynchronously in dev so port binds immediately; static dist/ in production)
   if (!isProd) {
-    const vitePromise = createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: false,
-        ws: false,
-      },
-      appType: 'spa',
-    });
+    const vitePromise = import('vite').then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: false,
+          ws: false,
+        },
+        appType: 'spa',
+      })
+    );
     vitePromise.catch((err) => {
       console.error('Vite dev server initialization error:', err);
     });

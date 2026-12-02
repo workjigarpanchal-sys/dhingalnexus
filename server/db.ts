@@ -11,9 +11,49 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-export const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+function openDatabase(): InstanceType<typeof Database> {
+  try {
+    const instance = new Database(DB_PATH);
+    instance.pragma('journal_mode = WAL');
+    instance.pragma('foreign_keys = ON');
+    return instance;
+  } catch (err) {
+    console.warn('[DB] Recovering SQLite database after startup error:', err);
+    for (const suffix of ['-wal', '-shm']) {
+      const sidecar = `${DB_PATH}${suffix}`;
+      if (fs.existsSync(sidecar)) {
+        fs.rmSync(sidecar, { force: true });
+      }
+    }
+    try {
+      const instance = new Database(DB_PATH);
+      instance.pragma('journal_mode = WAL');
+      instance.pragma('foreign_keys = ON');
+      return instance;
+    } catch {
+      if (fs.existsSync(DB_PATH)) {
+        fs.renameSync(DB_PATH, `${DB_PATH}.corrupt.${Date.now()}`);
+      }
+      const instance = new Database(DB_PATH);
+      instance.pragma('journal_mode = WAL');
+      instance.pragma('foreign_keys = ON');
+      return instance;
+    }
+  }
+}
+
+export const db = openDatabase();
+
+function checkpointWalQuietly(): void {
+  try {
+    db.pragma('wal_checkpoint(TRUNCATE)');
+  } catch {
+    // Ignore on shutdown
+  }
+}
+
+process.once('SIGTERM', checkpointWalQuietly);
+process.once('SIGINT', checkpointWalQuietly);
 
 export function initializeDatabase(): void {
   db.exec(`
