@@ -95,7 +95,7 @@ async function startServer() {
   );
 
   app.use(cookieParser());
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   // Mount hardened API routes
   app.use('/api', apiSecurityHeaders, createApiRouter());

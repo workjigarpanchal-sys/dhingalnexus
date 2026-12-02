@@ -17,9 +17,11 @@ import { ResilientImageComponent } from '../components/resilient-image.component
   template: `
     <div>
       <!-- Hero Split -->
-      <section class="border-b border-slate-200 bg-white">
-        <div class="mx-auto max-w-6xl px-6 py-16 lg:py-20">
-          <div class="grid grid-cols-1 items-stretch gap-12 lg:grid-cols-12">
+      @if (sections().hero || sections().metrics) {
+        <section class="border-b border-slate-200 bg-white">
+          <div class="mx-auto max-w-6xl px-6 py-16 lg:py-20">
+            @if (sections().hero) {
+              <div class="grid grid-cols-1 items-stretch gap-12 lg:grid-cols-12">
             <div class="flex flex-col justify-between lg:col-span-6">
               <div>
                 <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">
@@ -42,7 +44,7 @@ import { ResilientImageComponent } from '../components/resilient-image.component
               <div class="mt-10 flex flex-wrap items-center gap-4">
                 <button
                   type="button"
-                  (click)="navigate.emit({ route: 'contact', service: 'AI Agents' })"
+                  (click)="navigate.emit({ route: 'hire-us', service: 'AI Agents' })"
                   class="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg bg-[#0B1120] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#1D4ED8]"
                 >
                   Hire Us
@@ -79,39 +81,44 @@ import { ResilientImageComponent } from '../components/resilient-image.component
               </div>
             </div>
           </div>
+            }
 
           <!-- Quantified Proof Strip -->
-          <div class="mt-14 grid grid-cols-2 gap-6 border-t border-slate-200 pt-10 lg:grid-cols-4">
-            <div>
-              <p class="font-mono text-2xl font-semibold text-[#0B1120] tabular-nums">99.4%</p>
-              <p class="mt-1 text-xs leading-relaxed text-slate-600">
-                Geek+ goods-to-person pick accuracy across synchronized WMS waves
-              </p>
+          @if (sections().metrics) {
+            <div [class]="'grid grid-cols-2 gap-6 lg:grid-cols-4 ' + (sections().hero ? 'mt-14 border-t border-slate-200 pt-10' : '')">
+              <div>
+                <p class="font-mono text-2xl font-semibold text-[#0B1120] tabular-nums">99.4%</p>
+                <p class="mt-1 text-xs leading-relaxed text-slate-600">
+                  Geek+ goods-to-person pick accuracy across synchronized WMS waves
+                </p>
+              </div>
+              <div>
+                <p class="font-mono text-2xl font-semibold text-[#0B1120] tabular-nums">&lt;120ms</p>
+                <p class="mt-1 text-xs leading-relaxed text-slate-600">
+                  Order-to-RCS dispatch acknowledgment across peak fulfillment bursts
+                </p>
+              </div>
+              <div>
+                <p class="font-mono text-2xl font-semibold text-[#0B1120] tabular-nums">68%</p>
+                <p class="mt-1 text-xs leading-relaxed text-slate-600">
+                  Supply-chain exception tickets auto-resolved by audited AI agents
+                </p>
+              </div>
+              <div>
+                <p class="font-mono text-2xl font-semibold text-[#0B1120] tabular-nums">&lt;340ms</p>
+                <p class="mt-1 text-xs leading-relaxed text-slate-600">
+                  Checkout p95 latency on Magento 2 &amp; Laravel headless deployments
+                </p>
+              </div>
             </div>
-            <div>
-              <p class="font-mono text-2xl font-semibold text-[#0B1120] tabular-nums">&lt;120ms</p>
-              <p class="mt-1 text-xs leading-relaxed text-slate-600">
-                Order-to-RCS dispatch acknowledgment across peak fulfillment bursts
-              </p>
-            </div>
-            <div>
-              <p class="font-mono text-2xl font-semibold text-[#0B1120] tabular-nums">68%</p>
-              <p class="mt-1 text-xs leading-relaxed text-slate-600">
-                Supply-chain exception tickets auto-resolved by audited AI agents
-              </p>
-            </div>
-            <div>
-              <p class="font-mono text-2xl font-semibold text-[#0B1120] tabular-nums">&lt;340ms</p>
-              <p class="mt-1 text-xs leading-relaxed text-slate-600">
-                Checkout p95 latency on Magento 2 &amp; Laravel headless deployments
-              </p>
-            </div>
-          </div>
+          }
         </div>
       </section>
+      }
 
       <!-- Asymmetric Bento Capabilities -->
-      <section class="mx-auto max-w-6xl px-6 py-20">
+      @if (sections().services) {
+        <section class="mx-auto max-w-6xl px-6 py-20">
         <div class="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
           <div>
             <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">What We Do</p>
@@ -262,9 +269,10 @@ import { ResilientImageComponent } from '../components/resilient-image.component
           </article>
         </div>
       </section>
+      }
 
       <!-- Client Testimonials -->
-      @if (testimonials().length > 0) {
+      @if (sections().testimonials && testimonials().length > 0) {
         <section class="border-t border-slate-200 bg-white">
           <div class="mx-auto max-w-6xl px-6 py-20">
             <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">Client Proof</p>
@@ -295,7 +303,7 @@ import { ResilientImageComponent } from '../components/resilient-image.component
       }
 
       <!-- FAQ Section -->
-      @if (faqs().length > 0) {
+      @if (sections().faqs && faqs().length > 0) {
         <section class="border-t border-slate-200 bg-[#F8FAFC]">
           <div class="mx-auto max-w-4xl px-6 py-20">
             <div class="text-center">
@@ -337,56 +345,58 @@ import { ResilientImageComponent } from '../components/resilient-image.component
       }
 
       <!-- Latest Blog Preview -->
-      <section class="border-t border-slate-200 bg-white">
-        <div class="mx-auto max-w-6xl px-6 py-20">
-          <div class="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
-            <div>
-              <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">Engineering Blog</p>
-              <h2 class="mt-2 font-display text-3xl font-bold tracking-tight text-[#0B1120]">
-                Field Notes from Production Deployments
-              </h2>
+      @if (sections().blog) {
+        <section class="border-t border-slate-200 bg-white">
+          <div class="mx-auto max-w-6xl px-6 py-20">
+            <div class="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
+              <div>
+                <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">Engineering Blog</p>
+                <h2 class="mt-2 font-display text-3xl font-bold tracking-tight text-[#0B1120]">
+                  Field Notes from Production Deployments
+                </h2>
+              </div>
+              <button
+                type="button"
+                (click)="navigate.emit({ route: 'insights' })"
+                class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap text-sm font-medium text-[#1D4ED8] hover:underline"
+              >
+                Read all blog articles
+                <lucide-icon [img]="ArrowUpRightIcon" class="h-4 w-4" [size]="16"></lucide-icon>
+              </button>
             </div>
-            <button
-              type="button"
-              (click)="navigate.emit({ route: 'insights' })"
-              class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap text-sm font-medium text-[#1D4ED8] hover:underline"
-            >
-              Read all blog articles
-              <lucide-icon [img]="ArrowUpRightIcon" class="h-4 w-4" [size]="16"></lucide-icon>
-            </button>
-          </div>
 
-          <div class="mt-10 grid grid-cols-1 gap-8 md:grid-cols-2">
-            @for (post of previewPosts(); track post.id) {
-              <article class="group flex flex-col justify-between rounded-xl border border-slate-200 bg-[#F8FAFC] p-6 transition-colors hover:border-slate-300">
-                <div>
-                  <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <span class="font-medium text-[#0B1120]">{{ post.category }}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{{ post.read_time }}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{{ post.author }}</span>
+            <div class="mt-10 grid grid-cols-1 gap-8 md:grid-cols-2">
+              @for (post of previewPosts(); track post.id) {
+                <article class="group flex flex-col justify-between rounded-xl border border-slate-200 bg-[#F8FAFC] p-6 transition-colors hover:border-slate-300">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <span class="font-medium text-[#0B1120]">{{ post.category }}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{{ post.read_time }}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{{ post.author }}</span>
+                    </div>
+                    <h3 class="mt-3 font-display text-xl font-bold text-[#0B1120] group-hover:text-[#1D4ED8]">
+                      {{ post.title }}
+                    </h3>
+                    <p class="mt-2.5 text-sm leading-relaxed text-slate-600">{{ post.excerpt }}</p>
                   </div>
-                  <h3 class="mt-3 font-display text-xl font-bold text-[#0B1120] group-hover:text-[#1D4ED8]">
-                    {{ post.title }}
-                  </h3>
-                  <p class="mt-2.5 text-sm leading-relaxed text-slate-600">{{ post.excerpt }}</p>
-                </div>
-                <div class="mt-6">
-                  <button
-                    type="button"
-                    (click)="openPost.emit(post)"
-                    class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#0B1120] hover:text-[#1D4ED8]"
-                  >
-                    Read technical article
-                    <lucide-icon [img]="ArrowRightIcon" class="h-3.5 w-3.5" [size]="14"></lucide-icon>
-                  </button>
-                </div>
-              </article>
-            }
+                  <div class="mt-6">
+                    <button
+                      type="button"
+                      (click)="openPost.emit(post)"
+                      class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#0B1120] hover:text-[#1D4ED8]"
+                    >
+                      Read technical article
+                      <lucide-icon [img]="ArrowRightIcon" class="h-3.5 w-3.5" [size]="14"></lucide-icon>
+                    </button>
+                  </div>
+                </article>
+              }
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      }
     </div>
   `,
 })
@@ -405,8 +415,18 @@ export class HomePageComponent {
   readonly openPost = output<BlogPost>();
 
   readonly openFaqId = signal<string | null>(null);
+  readonly sections = computed(() => ({
+    hero: this.settings()?.home_sections?.hero ?? true,
+    metrics: this.settings()?.home_sections?.metrics ?? true,
+    services: this.settings()?.home_sections?.services ?? true,
+    testimonials: this.settings()?.home_sections?.testimonials ?? true,
+    faqs: this.settings()?.home_sections?.faqs ?? true,
+    blog: this.settings()?.home_sections?.blog ?? true,
+  }));
   readonly safeCalendly = computed(() => {
-    const url = this.settings()?.calendly_url;
+    const s = this.settings();
+    if (s && s.calendly_enabled === false) return null;
+    const url = s?.calendly_url;
     return url ? safeExternalHref(url) : null;
   });
   readonly previewPosts = computed(() => this.posts().slice(0, 2));

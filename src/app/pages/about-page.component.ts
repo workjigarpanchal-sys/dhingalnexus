@@ -59,10 +59,10 @@ import { SanitizedHtmlComponent } from '../components/sanitized-html.component.t
             <div class="mt-5 flex flex-col gap-2.5">
               <button
                 type="button"
-                (click)="navigate.emit('contact')"
+                (click)="navigate.emit('hire-us')"
                 class="cursor-pointer rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-medium text-white hover:bg-blue-600"
               >
-                Contact &amp; Hire Us
+                Hire Our Team
               </button>
               <button
                 type="button"

@@ -269,13 +269,186 @@ export function initializeDatabase(): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS uploaded_assets (
+      id TEXT PRIMARY KEY,
+      mime_type TEXT NOT NULL,
+      data_blob BLOB NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_visitor_created ON visitor_events(created_at);
     CREATE INDEX IF NOT EXISTS idx_visitor_path ON visitor_events(path);
     CREATE INDEX IF NOT EXISTS idx_inquiries_status ON inquiries(status);
     CREATE INDEX IF NOT EXISTS idx_applications_role ON career_applications(role_id);
   `);
 
+  // Idempotent migration: add ui_config_json to site_settings if absent
+  const siteColumns = db.prepare('PRAGMA table_info(site_settings)').all() as Array<{ name: string }>;
+  if (!siteColumns.some((col) => col.name === 'ui_config_json')) {
+    db.exec("ALTER TABLE site_settings ADD COLUMN ui_config_json TEXT NOT NULL DEFAULT '{}'");
+  }
+
   seedInitialData();
+}
+
+export const DEFAULT_UI_CONFIG = {
+  calendly_enabled: true,
+  header_logo: {
+    url: '',
+    width: 32,
+    height: 32,
+    position: 'left' as 'left' | 'center' | 'right',
+  },
+  footer_logo: {
+    url: '',
+    width: 36,
+    height: 36,
+    position: 'left' as 'left' | 'center' | 'right',
+  },
+  home_sections: {
+    hero: true,
+    metrics: true,
+    services: true,
+    testimonials: true,
+    faqs: true,
+    blog: true,
+  },
+  hire_us: {
+    eyebrow: 'Dedicated Teams & Turnkey Delivery',
+    title: 'Hire Dhingal Nexus Principal Engineers',
+    subtitle:
+      'Partner directly with our Ahmedabad & global engineering pods for autonomous AI agents, private RAG pipelines, Geek+ warehouse robotics, and enterprise Magento, Shopify, Laravel, React, and Python builds.',
+    show_models: true,
+    models: [
+      {
+        id: 'model-pod',
+        title: 'Dedicated Engineering Pod',
+        badge: 'Monthly Retainer · 2–6 Engineers',
+        description:
+          'Embedded senior engineers integrating directly into your Slack, Jira, and GitHub workflows with weekly sprint demos.',
+        deliverables: [
+          'Principal architect oversight included',
+          'Full CI/CD, automated tests & OWASP checks',
+          'Predictable bi-weekly velocity reporting',
+        ],
+      },
+      {
+        id: 'model-turnkey',
+        title: 'Fixed-Scope Architecture Build',
+        badge: 'Milestone Delivery · 4–12 Weeks',
+        description:
+          'End-to-end delivery of custom RAG pipelines, Geek+ RCS/WMS connectors, or Magento 2 / Shopify / Laravel migrations.',
+        deliverables: [
+          'Signed technical blueprint & milestone SLAs',
+          'Load & security verification prior to handoff',
+          'Comprehensive runbooks & team training',
+        ],
+      },
+      {
+        id: 'model-advisory',
+        title: 'Fractional AI & Robotics Advisory',
+        badge: 'Architecture Review · Sprint Audits',
+        description:
+          'Deep technical audits for LLM hallucination reduction, warehouse wave latency bottlenecks, and checkout scaling.',
+        deliverables: [
+          'Root-cause latency & cost diagnostics',
+          'Vendor-neutral stack recommendations',
+          'Production hardening checklist',
+        ],
+      },
+    ],
+    highlights: [
+      'Direct principal engineer review within 1 business day',
+      'Clean IP ownership & repository handoff from day one',
+      'Zero-vulnerability OWASP Top 10 & strict SQL/XSS hardening',
+      'Proven across AI Agents, Geek+ Robotics & High-Traffic Commerce',
+    ],
+    show_calendly: true,
+    show_form: true,
+    form_title: 'Tell Us About Your Build',
+    form_submit_label: 'Request Engineering Proposal',
+  },
+};
+
+export function parseUiConfig(rawJson: string | undefined, fallbackHeaderLogoUrl = '') {
+  let parsed: Record<string, unknown> = {};
+  try {
+    if (rawJson) {
+      parsed = JSON.parse(rawJson) as Record<string, unknown>;
+    }
+  } catch {
+    parsed = {};
+  }
+
+  const hl = (parsed.header_logo as Record<string, unknown> | undefined) || {};
+  const fl = (parsed.footer_logo as Record<string, unknown> | undefined) || {};
+  const hs = (parsed.home_sections as Record<string, unknown> | undefined) || {};
+  const hu = (parsed.hire_us as Record<string, unknown> | undefined) || {};
+
+  const clampDim = (val: unknown, fallback: number, min: number, max: number) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+  };
+  const safePos = (val: unknown): 'left' | 'center' | 'right' =>
+    val === 'center' || val === 'right' ? val : 'left';
+
+  return {
+    calendly_enabled:
+      typeof parsed.calendly_enabled === 'boolean'
+        ? parsed.calendly_enabled
+        : DEFAULT_UI_CONFIG.calendly_enabled,
+    header_logo: {
+      url: typeof hl.url === 'string' ? hl.url : fallbackHeaderLogoUrl || '',
+      width: clampDim(hl.width, DEFAULT_UI_CONFIG.header_logo.width, 16, 320),
+      height: clampDim(hl.height, DEFAULT_UI_CONFIG.header_logo.height, 16, 120),
+      position: safePos(hl.position),
+    },
+    footer_logo: {
+      url: typeof fl.url === 'string' ? fl.url : '',
+      width: clampDim(fl.width, DEFAULT_UI_CONFIG.footer_logo.width, 16, 320),
+      height: clampDim(fl.height, DEFAULT_UI_CONFIG.footer_logo.height, 16, 120),
+      position: safePos(fl.position),
+    },
+    home_sections: {
+      hero: typeof hs.hero === 'boolean' ? hs.hero : true,
+      metrics: typeof hs.metrics === 'boolean' ? hs.metrics : true,
+      services: typeof hs.services === 'boolean' ? hs.services : true,
+      testimonials: typeof hs.testimonials === 'boolean' ? hs.testimonials : true,
+      faqs: typeof hs.faqs === 'boolean' ? hs.faqs : true,
+      blog: typeof hs.blog === 'boolean' ? hs.blog : true,
+    },
+    hire_us: {
+      eyebrow:
+        typeof hu.eyebrow === 'string' && hu.eyebrow.trim()
+          ? hu.eyebrow
+          : DEFAULT_UI_CONFIG.hire_us.eyebrow,
+      title:
+        typeof hu.title === 'string' && hu.title.trim() ? hu.title : DEFAULT_UI_CONFIG.hire_us.title,
+      subtitle:
+        typeof hu.subtitle === 'string' && hu.subtitle.trim()
+          ? hu.subtitle
+          : DEFAULT_UI_CONFIG.hire_us.subtitle,
+      show_models:
+        typeof hu.show_models === 'boolean' ? hu.show_models : DEFAULT_UI_CONFIG.hire_us.show_models,
+      models: Array.isArray(hu.models) && hu.models.length > 0 ? hu.models : DEFAULT_UI_CONFIG.hire_us.models,
+      highlights:
+        Array.isArray(hu.highlights) ? hu.highlights : DEFAULT_UI_CONFIG.hire_us.highlights,
+      show_calendly:
+        typeof hu.show_calendly === 'boolean'
+          ? hu.show_calendly
+          : DEFAULT_UI_CONFIG.hire_us.show_calendly,
+      show_form:
+        typeof hu.show_form === 'boolean' ? hu.show_form : DEFAULT_UI_CONFIG.hire_us.show_form,
+      form_title:
+        typeof hu.form_title === 'string' && hu.form_title.trim()
+          ? hu.form_title
+          : DEFAULT_UI_CONFIG.hire_us.form_title,
+      form_submit_label:
+        typeof hu.form_submit_label === 'string' && hu.form_submit_label.trim()
+          ? hu.form_submit_label
+          : DEFAULT_UI_CONFIG.hire_us.form_submit_label,
+    },
+  };
 }
 
 function seedInitialData(): void {
@@ -620,8 +793,8 @@ function seedInitialData(): void {
       `INSERT INTO site_settings (
         id, brand_name, logo_text, logo_url, header_cta_label, footer_summary,
         contact_email, website_url, office_address, latitude, longitude, calendly_url,
-        nav_items_json, social_links_json, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        nav_items_json, social_links_json, ui_config_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       'default',
       'Dhingal Nexus',
@@ -637,6 +810,7 @@ function seedInitialData(): void {
       'https://calendly.com/dhingalnexus/architecture-discovery',
       defaultNav,
       defaultSocials,
+      JSON.stringify(DEFAULT_UI_CONFIG),
       nowIso
     );
   } else {
@@ -693,20 +867,21 @@ function seedInitialData(): void {
     }
   }
 
-  // 8. Seed SEO Configs if empty
+  // 8. Seed SEO Configs if empty (and backfill hire-us SEO row idempotently)
   const seoCount = (db.prepare('SELECT COUNT(*) as cnt FROM seo_configs').get() as { cnt: number }).cnt;
+  const insertSeo = db.prepare(`
+    INSERT OR IGNORE INTO seo_configs (route_key, route_label, meta_title, meta_description, og_title, og_description, canonical_path, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
   if (seoCount === 0) {
-    const insertSeo = db.prepare(`
-      INSERT INTO seo_configs (route_key, route_label, meta_title, meta_description, og_title, og_description, canonical_path, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
     const seoRows = [
       ['home', 'Home', 'Dhingal Nexus — AI Agents, RAG, Geek+ Robotics & Enterprise Web', 'Dhingal Nexus builds autonomous AI agents, RAG pipelines, Geek+ warehouse robotics integrations, and Magento, Shopify, Laravel, React, and Python systems.', 'Dhingal Nexus — AI, Robotics & Enterprise Commerce', 'Production AI agents, private RAG, Geek+ warehouse automation, and scalable web platforms from Ahmedabad.', '/'],
       ['services', 'What We Do & Industries', 'What We Do & Industries We Serve | Dhingal Nexus', 'Explore AI Agents, RAG, GenAI, Custom AI Chatbots, Geek+ robotics, Magento 1/2, Shopify, Laravel, WordPress, Python, Angular, React & Node.js services.', 'Services & Industries | Dhingal Nexus', 'Specialized engineering across Applied AI, Geek+ Robotics, and full-stack commerce.', '/services'],
       ['insights', 'Blog & Technical Articles', 'Engineering Blog & Technical Insights | Dhingal Nexus', 'Production engineering articles on Geek+ AMR orchestration, enterprise RAG, AI agents, and high-throughput e-commerce scaling.', 'Dhingal Nexus Engineering Blog', 'Field notes on warehouse robotics, enterprise RAG, and full-stack commerce.', '/insights'],
-      ['about', 'About Us', 'About Dhingal Nexus | TNTC Nikol, Ahmedabad', 'Headquartered at TNTC Nikol, Ahmedabad (23.0330, 72.6681), Dhingal Nexus delivers audited AI, robotics, and commerce engineering.', 'About Dhingal Nexus', 'Meet the engineering studio bridging AI, warehouse robotics, and enterprise web platforms.', '/about'],
+      ['about', 'About Us', 'About Dhingal Nexus | TNTC Nikol, Ahmedabad', 'Headquartered at TNTC Nikol, Ahmedabad, Dhingal Nexus delivers audited AI, robotics, and commerce engineering.', 'About Dhingal Nexus', 'Meet the engineering studio bridging AI, warehouse robotics, and enterprise web platforms.', '/about'],
       ['careers', 'Careers', 'Careers at Dhingal Nexus | AI, Robotics & Full-Stack Roles', 'Join Dhingal Nexus in Ahmedabad or hybrid across AI/RAG, Geek+ robotics integration, Magento/Laravel, Python, and React/Node.js roles.', 'Careers at Dhingal Nexus', 'Open engineering roles in Applied AI, Geek+ Robotics, and Enterprise Commerce.', '/careers'],
-      ['contact', 'Hire Us & Contact', 'Hire Us & Schedule a Discovery Call | Dhingal Nexus', 'Contact Dhingal Nexus at contact@dhingalnexus.com, book a Calendly session, or visit TNTC Nikol, Ahmedabad.', 'Hire Dhingal Nexus', 'Start an architecture call or book a Calendly discovery session.', '/contact'],
+      ['hire-us', 'Hire Us', 'Hire Dhingal Nexus Principal Engineers | Dedicated Pods & Turnkey Builds', 'Hire dedicated engineering pods or scope turnkey AI, RAG, Geek+ warehouse robotics, and commerce platform builds with Dhingal Nexus.', 'Hire Dhingal Nexus', 'Dedicated engineering pods and milestone-governed builds for enterprise AI and commerce.', '/hire-us'],
+      ['contact', 'Contact & Map', 'Contact Dhingal Nexus | Office Map & Discovery', 'Contact Dhingal Nexus at contact@dhingalnexus.com, view our interactive office map, or send a technical inquiry.', 'Contact Dhingal Nexus', 'Reach our engineering desk or explore our office location map.', '/contact'],
       ['privacy', 'Privacy Policy', 'Legal & Privacy Policy | Dhingal Nexus', 'How Dhingal Nexus protects inquiry, career application, and consent-gated visitor analytics records.', 'Privacy Policy | Dhingal Nexus', 'Privacy commitments and first-party data governance at Dhingal Nexus.', '/privacy'],
       ['terms', 'Terms & Conditions', 'Terms & Conditions | Dhingal Nexus', 'Terms governing usage of dhingalnexus.com and commercial software engineering engagements.', 'Terms & Conditions | Dhingal Nexus', 'Service terms and intellectual property governance for Dhingal Nexus.', '/terms'],
       ['cookies', 'Cookie Policy', 'Cookie Policy & Preferences | Dhingal Nexus', 'Manage strictly necessary security cookies and optional first-party analytics preferences.', 'Cookie Policy | Dhingal Nexus', 'Transparent cookie controls on dhingalnexus.com.', '/cookies'],
@@ -714,6 +889,17 @@ function seedInitialData(): void {
     for (const r of seoRows) {
       insertSeo.run(...r, nowIso);
     }
+  } else {
+    insertSeo.run(
+      'hire-us',
+      'Hire Us',
+      'Hire Dhingal Nexus Principal Engineers | Dedicated Pods & Turnkey Builds',
+      'Hire dedicated engineering pods or scope turnkey AI, RAG, Geek+ warehouse robotics, and commerce platform builds with Dhingal Nexus.',
+      'Hire Dhingal Nexus',
+      'Dedicated engineering pods and milestone-governed builds for enterprise AI and commerce.',
+      '/hire-us',
+      nowIso
+    );
   }
 
   // 9. Seed Testimonials if empty

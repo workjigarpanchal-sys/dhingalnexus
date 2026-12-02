@@ -1,7 +1,7 @@
 import { Component, computed, HostListener, input, output, signal } from '@angular/core';
 import { ChevronDown, LucideAngularModule, Menu, X } from 'lucide-angular';
 import { safeExternalHref } from '../../lib/security.ts';
-import type { NavMenuItem, NavSubMenuItem, PublicRoute, SiteSettings } from '../../types.ts';
+import type { LogoConfig, NavMenuItem, NavSubMenuItem, PublicRoute, SiteSettings } from '../../types.ts';
 
 const DEFAULT_NAV: NavMenuItem[] = [
   {
@@ -27,26 +27,36 @@ const DEFAULT_NAV: NavMenuItem[] = [
   imports: [LucideAngularModule],
   template: `
     <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-6">
-        <!-- Zone 1: Single-line Brand Wordmark (with optional admin-configured logo icon) -->
-        <button
-          type="button"
-          (click)="handleNav('home')"
-          class="inline-flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap text-left font-display text-lg font-bold tracking-tight text-[#0B1120] transition-colors hover:text-[#1D4ED8]"
-        >
-          @if (safeLogoUrl()) {
-            <img
-              [src]="safeLogoUrl()!"
-              [alt]="logoText()"
-              referrerpolicy="no-referrer"
-              class="h-6 w-6 rounded object-contain"
-            />
-          }
-          <span>{{ logoText() }}</span>
-        </button>
+      <div class="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-6 px-6 py-2">
+        <!-- Position: Left (default) -->
+        @if (headerLogo().position === 'left') {
+          <button
+            type="button"
+            (click)="handleNav('home')"
+            class="inline-flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap text-left font-display text-lg font-bold tracking-tight text-[#0B1120] transition-colors hover:text-[#1D4ED8]"
+          >
+            @if (safeLogoUrl()) {
+              <img
+                [src]="safeLogoUrl()!"
+                [alt]="logoText()"
+                [style.width.px]="headerLogo().width"
+                [style.height.px]="headerLogo().height"
+                referrerpolicy="no-referrer"
+                class="rounded object-contain"
+              />
+            }
+            <span>{{ logoText() }}</span>
+          </button>
+        }
 
-        <!-- Zone 2: Dynamic single-line text navigation links with optional submenus -->
-        <nav class="hidden items-center gap-6 md:flex" aria-label="Main navigation">
+        <!-- Dynamic single-line text navigation links with optional submenus -->
+        <nav
+          [class]="
+            'hidden items-center gap-6 md:flex ' +
+            (headerLogo().position === 'center' ? 'flex-1 justify-start' : '')
+          "
+          aria-label="Main navigation"
+        >
           @for (item of navItems(); track item.id) {
             <div
               class="relative"
@@ -108,11 +118,57 @@ const DEFAULT_NAV: NavMenuItem[] = [
           }
         </nav>
 
-        <!-- Zone 3: 1 primary action -->
-        <div class="flex shrink-0 items-center gap-3">
+        <!-- Position: Center -->
+        @if (headerLogo().position === 'center') {
           <button
             type="button"
-            (click)="handleNav('contact')"
+            (click)="handleNav('home')"
+            class="inline-flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap font-display text-lg font-bold tracking-tight text-[#0B1120] transition-colors hover:text-[#1D4ED8]"
+          >
+            @if (safeLogoUrl()) {
+              <img
+                [src]="safeLogoUrl()!"
+                [alt]="logoText()"
+                [style.width.px]="headerLogo().width"
+                [style.height.px]="headerLogo().height"
+                referrerpolicy="no-referrer"
+                class="rounded object-contain"
+              />
+            }
+            <span>{{ logoText() }}</span>
+          </button>
+        }
+
+        <!-- Right action cluster (includes Brand if position === 'right') -->
+        <div
+          [class]="
+            'flex shrink-0 items-center gap-4 ' +
+            (headerLogo().position === 'center' ? 'flex-1 justify-end' : '')
+          "
+        >
+          @if (headerLogo().position === 'right') {
+            <button
+              type="button"
+              (click)="handleNav('home')"
+              class="inline-flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap font-display text-lg font-bold tracking-tight text-[#0B1120] transition-colors hover:text-[#1D4ED8]"
+            >
+              @if (safeLogoUrl()) {
+                <img
+                  [src]="safeLogoUrl()!"
+                  [alt]="logoText()"
+                  [style.width.px]="headerLogo().width"
+                  [style.height.px]="headerLogo().height"
+                  referrerpolicy="no-referrer"
+                  class="rounded object-contain"
+                />
+              }
+              <span>{{ logoText() }}</span>
+            </button>
+          }
+
+          <button
+            type="button"
+            (click)="handleNav('hire-us')"
             class="hidden shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-[#0B1120] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1D4ED8] md:inline-flex"
           >
             {{ ctaLabel() }}
@@ -161,7 +217,7 @@ const DEFAULT_NAV: NavMenuItem[] = [
             }
             <button
               type="button"
-              (click)="handleNav('contact')"
+              (click)="handleNav('hire-us')"
               class="mt-2 inline-flex items-center justify-center rounded-lg bg-[#0B1120] px-4 py-2.5 text-sm font-medium text-white"
             >
               {{ ctaLabel() }}
@@ -191,8 +247,19 @@ export class NavbarComponent {
   });
 
   readonly logoText = computed(() => this.settings()?.logo_text || 'Dhingal Nexus');
+  readonly headerLogo = computed<LogoConfig>(() => {
+    const s = this.settings();
+    return (
+      s?.header_logo || {
+        url: s?.logo_url || '',
+        width: 32,
+        height: 32,
+        position: 'left',
+      }
+    );
+  });
   readonly safeLogoUrl = computed(() => {
-    const url = this.settings()?.logo_url;
+    const url = this.headerLogo().url || this.settings()?.logo_url;
     return url ? safeExternalHref(url) : null;
   });
   readonly ctaLabel = computed(() => this.settings()?.header_cta_label || 'Hire Us');

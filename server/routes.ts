@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { Router } from 'express';
 import { z } from 'zod';
-import { db, generateRecordId, recordSecurityAudit } from './db.ts';
+import { db, generateRecordId, parseUiConfig, recordSecurityAudit } from './db.ts';
 import {
   BCRYPT_SALT_ROUNDS,
   SafeOptionalUrlSchema,
@@ -219,9 +219,37 @@ export function createApiRouter(): Router {
     res.json({ roles });
   });
 
+  router.get('/assets/logo/:id', (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{4,64}$/.test(id)) {
+      res.status(404).json({ error: 'Logo asset not found.' });
+      return;
+    }
+
+    const row = db
+      .prepare('SELECT mime_type, data_blob FROM uploaded_assets WHERE id = ?')
+      .get(id) as { mime_type: string; data_blob: Buffer } | undefined;
+
+    if (!row || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(row.mime_type)) {
+      res.status(404).json({ error: 'Logo asset not found.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', row.mime_type);
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(row.data_blob);
+  });
+
   router.get('/site/bootstrap', (_req, res) => {
     const rawSettings = db.prepare('SELECT * FROM site_settings WHERE id = ?').get('default') as
-      | (Record<string, unknown> & { nav_items_json: string; social_links_json: string })
+      | (Record<string, unknown> & {
+          nav_items_json: string;
+          social_links_json: string;
+          ui_config_json?: string;
+          logo_url?: string;
+        })
       | undefined;
 
     let navItems = [];
@@ -236,6 +264,8 @@ export function createApiRouter(): Router {
     } catch {
       socialLinks = [];
     }
+
+    const uiConfig = parseUiConfig(rawSettings?.ui_config_json, String(rawSettings?.logo_url || ''));
 
     const seo = db.prepare('SELECT * FROM seo_configs ORDER BY route_key ASC').all();
     const testimonials = db
@@ -265,7 +295,7 @@ export function createApiRouter(): Router {
         ? {
             brand_name: rawSettings.brand_name,
             logo_text: rawSettings.logo_text,
-            logo_url: rawSettings.logo_url,
+            logo_url: uiConfig.header_logo.url || rawSettings.logo_url,
             header_cta_label: rawSettings.header_cta_label,
             footer_summary: rawSettings.footer_summary,
             contact_email: rawSettings.contact_email,
@@ -274,6 +304,11 @@ export function createApiRouter(): Router {
             latitude: rawSettings.latitude,
             longitude: rawSettings.longitude,
             calendly_url: rawSettings.calendly_url,
+            calendly_enabled: uiConfig.calendly_enabled,
+            header_logo: uiConfig.header_logo,
+            footer_logo: uiConfig.footer_logo,
+            home_sections: uiConfig.home_sections,
+            hire_us: uiConfig.hire_us,
             nav_items: navItems,
             social_links: socialLinks,
             updated_at: rawSettings.updated_at,
@@ -1524,12 +1559,84 @@ export function createApiRouter(): Router {
   // ADMIN SITE SETTINGS, SEO, TESTIMONIALS & FAQS
   // =========================================================================
 
+  const UploadLogoSchema = z.object({
+    target: z.enum(['header', 'footer']),
+    dataUrl: z.string().min(30).max(1_500_000),
+  });
+
+  function hasValidRasterMagicBytes(mime: string, buf: Buffer): boolean {
+    if (buf.length < 12) return false;
+    if (mime === 'image/png') {
+      return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    }
+    if (mime === 'image/jpeg') {
+      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    }
+    if (mime === 'image/gif') {
+      return (
+        buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38
+      );
+    }
+    if (mime === 'image/webp') {
+      return (
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    }
+    return false;
+  }
+
+  router.post('/admin/upload-logo', requireAdminAuth, requireCsrf, (req: AuthenticatedRequest, res) => {
+    const parsed = UploadLogoSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid logo image payload.' });
+      return;
+    }
+
+    const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(
+      parsed.data.dataUrl.trim()
+    );
+    if (!match) {
+      res.status(400).json({
+        error: 'Only PNG, JPG, WebP, or GIF image uploads are permitted.',
+      });
+      return;
+    }
+
+    const mimeType = match[1];
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length === 0 || buffer.length > 1_048_576) {
+      res.status(400).json({ error: 'Logo file size must be under 1 MB.' });
+      return;
+    }
+    if (!hasValidRasterMagicBytes(mimeType, buffer)) {
+      res.status(400).json({ error: 'Uploaded file does not match a valid raster image format.' });
+      return;
+    }
+
+    const id = generateRecordId(`logo_${parsed.data.target}`);
+    db.prepare(
+      'INSERT INTO uploaded_assets (id, mime_type, data_blob, created_at) VALUES (?, ?, ?, ?)'
+    ).run(id, mimeType, buffer, new Date().toISOString());
+
+    recordSecurityAudit({
+      eventType: 'CMS_UPDATED',
+      actorEmail: req.admin!.email,
+      ipAddress: getClientIp(req),
+      userAgent: req.get('user-agent') || 'unknown',
+      detail: `Uploaded ${parsed.data.target} logo asset (${mimeType}, ${buffer.length} bytes).`,
+    });
+
+    res.status(201).json({ ok: true, url: `/api/assets/logo/${id}` });
+  });
+
   const NavRouteSchema = z.enum([
     'home',
     'services',
     'insights',
     'about',
     'careers',
+    'hire-us',
     'contact',
     'privacy',
     'terms',
@@ -1544,6 +1651,43 @@ export function createApiRouter(): Router {
     enabled: z.boolean(),
   });
 
+  const LogoConfigSchema = z.object({
+    url: SafeOptionalUrlSchema.optional().default(''),
+    width: z.number().int().min(16).max(320),
+    height: z.number().int().min(16).max(120),
+    position: z.enum(['left', 'center', 'right']),
+  });
+
+  const HomeSectionsSchema = z.object({
+    hero: z.boolean(),
+    metrics: z.boolean(),
+    services: z.boolean(),
+    testimonials: z.boolean(),
+    faqs: z.boolean(),
+    blog: z.boolean(),
+  });
+
+  const HireUsModelSchema = z.object({
+    id: z.string().trim().min(1).max(40),
+    title: z.string().trim().min(2).max(80),
+    badge: z.string().trim().min(1).max(80),
+    description: z.string().trim().min(5).max(400),
+    deliverables: z.array(z.string().trim().min(1).max(120)).max(8),
+  });
+
+  const HireUsSchema = z.object({
+    eyebrow: z.string().trim().min(2).max(80),
+    title: z.string().trim().min(4).max(160),
+    subtitle: z.string().trim().min(10).max(500),
+    show_models: z.boolean(),
+    models: z.array(HireUsModelSchema).max(6),
+    highlights: z.array(z.string().trim().min(2).max(140)).max(8),
+    show_calendly: z.boolean(),
+    show_form: z.boolean(),
+    form_title: z.string().trim().min(2).max(100),
+    form_submit_label: z.string().trim().min(2).max(60),
+  });
+
   const UpdateSettingsSchema = z.object({
     brandName: z.string().trim().min(2).max(80),
     logoText: z.string().trim().min(2).max(80),
@@ -1556,6 +1700,11 @@ export function createApiRouter(): Router {
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
     calendlyUrl: SafeOptionalUrlSchema.optional().default(''),
+    calendlyEnabled: z.boolean().optional().default(true),
+    headerLogo: LogoConfigSchema.optional(),
+    footerLogo: LogoConfigSchema.optional(),
+    homeSections: HomeSectionsSchema.optional(),
+    hireUs: HireUsSchema.optional(),
     navItems: z
       .array(
         z.object({
@@ -1589,16 +1738,33 @@ export function createApiRouter(): Router {
     const d = parsed.data;
     const nowIso = new Date().toISOString();
 
+    const currentRow = db
+      .prepare('SELECT ui_config_json, logo_url FROM site_settings WHERE id = ?')
+      .get('default') as { ui_config_json?: string; logo_url?: string } | undefined;
+    const existingUi = parseUiConfig(currentRow?.ui_config_json, currentRow?.logo_url || '');
+
+    const nextHeaderLogo = d.headerLogo
+      ? d.headerLogo
+      : { ...existingUi.header_logo, url: d.logoUrl || existingUi.header_logo.url };
+
+    const nextUiConfig = {
+      calendly_enabled: typeof d.calendlyEnabled === 'boolean' ? d.calendlyEnabled : existingUi.calendly_enabled,
+      header_logo: nextHeaderLogo,
+      footer_logo: d.footerLogo || existingUi.footer_logo,
+      home_sections: d.homeSections || existingUi.home_sections,
+      hire_us: d.hireUs || existingUi.hire_us,
+    };
+
     db.prepare(
       `UPDATE site_settings
        SET brand_name = ?, logo_text = ?, logo_url = ?, header_cta_label = ?, footer_summary = ?,
            contact_email = ?, website_url = ?, office_address = ?, latitude = ?, longitude = ?,
-           calendly_url = ?, nav_items_json = ?, social_links_json = ?, updated_at = ?
+           calendly_url = ?, nav_items_json = ?, social_links_json = ?, ui_config_json = ?, updated_at = ?
        WHERE id = 'default'`
     ).run(
       d.brandName,
       d.logoText,
-      d.logoUrl || '',
+      nextHeaderLogo.url || d.logoUrl || '',
       d.headerCtaLabel,
       d.footerSummary,
       normalizeEmail(d.contactEmail),
@@ -1609,6 +1775,7 @@ export function createApiRouter(): Router {
       d.calendlyUrl || '',
       JSON.stringify(d.navItems),
       JSON.stringify(d.socialLinks),
+      JSON.stringify(nextUiConfig),
       nowIso
     );
 
@@ -1617,7 +1784,7 @@ export function createApiRouter(): Router {
       actorEmail: req.admin!.email,
       ipAddress: getClientIp(req),
       userAgent: req.get('user-agent') || 'unknown',
-      detail: 'Updated site branding, navigation, social links, Calendly URL, and office coordinates.',
+      detail: 'Updated site branding, logos, menus, Calendly toggle, homepage sections, Hire Us page, and map coordinates.',
     });
 
     res.json({ ok: true, updatedAt: nowIso });
@@ -1637,7 +1804,7 @@ export function createApiRouter(): Router {
   });
 
   router.put('/admin/seo/:routeKey', requireAdminAuth, requireCsrf, (req: AuthenticatedRequest, res) => {
-    const keySchema = z.enum(['home', 'services', 'insights', 'about', 'careers', 'contact', 'privacy', 'terms', 'cookies']);
+    const keySchema = z.enum(['home', 'services', 'insights', 'about', 'careers', 'hire-us', 'contact', 'privacy', 'terms', 'cookies']);
     const parsedKey = keySchema.safeParse(req.params.routeKey);
     if (!parsedKey.success) {
       res.status(404).json({ error: 'SEO route key not found.' });

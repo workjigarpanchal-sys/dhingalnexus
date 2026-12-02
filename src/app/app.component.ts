@@ -7,6 +7,7 @@ import { NavbarComponent } from './components/navbar.component.ts';
 import { AboutPageComponent } from './pages/about-page.component.ts';
 import { CareersPageComponent } from './pages/careers-page.component.ts';
 import { ContactPageComponent } from './pages/contact-page.component.ts';
+import { HireUsPageComponent } from './pages/hire-us-page.component.ts';
 import { HomePageComponent } from './pages/home-page.component.ts';
 import { InsightsPageComponent } from './pages/insights-page.component.ts';
 import { LegalPageComponent } from './pages/legal-page.component.ts';
@@ -25,6 +26,7 @@ import { ServicesPageComponent } from './pages/services-page.component.ts';
     AboutPageComponent,
     InsightsPageComponent,
     CareersPageComponent,
+    HireUsPageComponent,
     ContactPageComponent,
     LegalPageComponent,
   ],
@@ -75,6 +77,13 @@ import { ServicesPageComponent } from './pages/services-page.component.ts';
             }
             @case ('careers') {
               <app-careers-page [roles]="state.roles()"></app-careers-page>
+            }
+            @case ('hire-us') {
+              <app-hire-us-page
+                [initialService]="state.prefillService()"
+                [settings]="state.settings()"
+                (navigate)="state.navigate($event.route, $event.service)"
+              ></app-hire-us-page>
             }
             @case ('contact') {
               <app-contact-page

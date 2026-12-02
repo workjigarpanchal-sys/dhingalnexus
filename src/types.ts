@@ -4,6 +4,7 @@ export type PublicRoute =
   | 'about'
   | 'insights'
   | 'careers'
+  | 'hire-us'
   | 'contact'
   | 'privacy'
   | 'terms'
@@ -181,6 +182,7 @@ export type NavRoute =
   | 'insights'
   | 'about'
   | 'careers'
+  | 'hire-us'
   | 'contact'
   | 'privacy'
   | 'terms'
@@ -208,6 +210,45 @@ export interface SocialLink {
   enabled: boolean;
 }
 
+export type LogoPosition = 'left' | 'center' | 'right';
+
+export interface LogoConfig {
+  url: string;
+  width: number;
+  height: number;
+  position: LogoPosition;
+}
+
+export interface HomeSectionsVisibility {
+  hero: boolean;
+  metrics: boolean;
+  services: boolean;
+  testimonials: boolean;
+  faqs: boolean;
+  blog: boolean;
+}
+
+export interface HireUsModel {
+  id: string;
+  title: string;
+  badge: string;
+  description: string;
+  deliverables: string[];
+}
+
+export interface HireUsConfig {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  show_models: boolean;
+  models: HireUsModel[];
+  highlights: string[];
+  show_calendly: boolean;
+  show_form: boolean;
+  form_title: string;
+  form_submit_label: string;
+}
+
 export interface SiteSettings {
   brand_name: string;
   logo_text: string;
@@ -220,13 +261,28 @@ export interface SiteSettings {
   latitude: number;
   longitude: number;
   calendly_url: string;
+  calendly_enabled: boolean;
+  header_logo: LogoConfig;
+  footer_logo: LogoConfig;
+  home_sections: HomeSectionsVisibility;
+  hire_us: HireUsConfig;
   nav_items: NavMenuItem[];
   social_links: SocialLink[];
   updated_at: string;
 }
 
 export interface SeoConfig {
-  route_key: 'home' | 'services' | 'insights' | 'about' | 'careers' | 'contact' | 'privacy' | 'terms' | 'cookies';
+  route_key:
+    | 'home'
+    | 'services'
+    | 'insights'
+    | 'about'
+    | 'careers'
+    | 'hire-us'
+    | 'contact'
+    | 'privacy'
+    | 'terms'
+    | 'cookies';
   route_label: string;
   meta_title: string;
   meta_description: string;

@@ -309,7 +309,9 @@ export class ContactPageComponent {
   readonly latFormatted = computed(() => this.lat().toFixed(4));
   readonly lngFormatted = computed(() => this.lng().toFixed(4));
   readonly safeCalendly = computed(() => {
-    const url = this.settings()?.calendly_url;
+    const s = this.settings();
+    if (s && s.calendly_enabled === false) return null;
+    const url = s?.calendly_url;
     return url ? safeExternalHref(url) : null;
   });
 

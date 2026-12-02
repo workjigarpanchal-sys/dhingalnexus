@@ -272,6 +272,7 @@ export function sanitizeRichHtml(dirtyHtml: string): string {
 export function isSafeHttpUrl(url: string): boolean {
   if (!url) return true;
   if (url.startsWith('/src/assets/images/')) return true;
+  if (/^\/api\/assets\/logo\/[a-zA-Z0-9_-]{4,64}$/.test(url)) return true;
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -285,7 +286,7 @@ export const SafeOptionalUrlSchema = z
   .trim()
   .max(500, 'URL is too long.')
   .refine((val) => val === '' || isSafeHttpUrl(val), {
-    message: 'Only valid http:// or https:// URLs are permitted.',
+    message: 'Only valid http://, https://, or uploaded logo URLs are permitted.',
   });
 
 /**

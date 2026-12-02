@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { safeExternalHref } from '../../lib/security.ts';
-import type { PublicRoute, SiteSettings } from '../../types.ts';
+import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
 
 @Component({
   selector: 'app-footer',
@@ -10,6 +10,27 @@ import type { PublicRoute, SiteSettings } from '../../types.ts';
       <div class="mx-auto max-w-6xl px-6 py-14">
         <div class="grid grid-cols-1 gap-10 md:grid-cols-4">
           <div class="md:col-span-2">
+            @if (safeFooterLogoUrl()) {
+              <div
+                [class]="
+                  'mb-4 flex ' +
+                  (footerLogo().position === 'center'
+                    ? 'justify-center'
+                    : footerLogo().position === 'right'
+                      ? 'justify-end'
+                      : 'justify-start')
+                "
+              >
+                <img
+                  [src]="safeFooterLogoUrl()!"
+                  [alt]="brandName()"
+                  [style.width.px]="footerLogo().width"
+                  [style.height.px]="footerLogo().height"
+                  referrerpolicy="no-referrer"
+                  class="rounded object-contain"
+                />
+              </div>
+            }
             <p class="font-display text-lg font-bold tracking-tight text-[#0B1120]">
               {{ brandName() }}
             </p>
@@ -114,6 +135,15 @@ import type { PublicRoute, SiteSettings } from '../../types.ts';
               <li>
                 <button
                   type="button"
+                  (click)="navigate.emit('hire-us')"
+                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                >
+                  Hire Us
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   (click)="navigate.emit('insights')"
                   class="cursor-pointer hover:text-[#0B1120] hover:underline"
                 >
@@ -200,6 +230,21 @@ export class FooterComponent {
   readonly openCookieSettings = output<void>();
 
   readonly brandName = computed(() => this.settings()?.brand_name || 'Dhingal Nexus');
+  readonly footerLogo = computed<LogoConfig>(() => {
+    const s = this.settings();
+    return (
+      s?.footer_logo || {
+        url: '',
+        width: 36,
+        height: 36,
+        position: 'left',
+      }
+    );
+  });
+  readonly safeFooterLogoUrl = computed(() => {
+    const url = this.footerLogo().url;
+    return url ? safeExternalHref(url) : null;
+  });
   readonly footerSummary = computed(
     () =>
       this.settings()?.footer_summary ||
