@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { LucideAngularModule, MapPin } from 'lucide-angular';
+import { LucideAngularModule, Mail } from 'lucide-angular';
 import type { CmsPage, PublicRoute, SiteSettings } from '../../types.ts';
 import { SanitizedHtmlComponent } from '../components/sanitized-html.component.ts';
 
@@ -32,30 +32,29 @@ import { SanitizedHtmlComponent } from '../components/sanitized-html.component.t
         <aside class="space-y-6 lg:col-span-4">
           <div class="rounded-xl border border-slate-200 bg-white p-6">
             <div class="flex items-center gap-2 text-sm font-semibold text-[#0B1120]">
-              <lucide-icon [img]="MapPinIcon" class="h-4 w-4 text-[#1D4ED8]" [size]="16"></lucide-icon>
-              <span>Ahmedabad Engineering Hub</span>
+              <lucide-icon [img]="MailIcon" class="h-4 w-4 text-[#1D4ED8]" [size]="16"></lucide-icon>
+              <span>Engineering Desk</span>
             </div>
-            <p class="mt-3 text-sm leading-relaxed text-slate-600">{{ address() }}</p>
-            <div class="mt-4 space-y-2 border-t border-slate-100 pt-4 font-mono text-xs text-slate-600 tabular-nums">
-              <div class="flex justify-between">
-                <span class="text-slate-400">Latitude</span>
-                <span>{{ latFormatted() }}° N</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-slate-400">Longitude</span>
-                <span>{{ lngFormatted() }}° E</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-slate-400">Contact</span>
-                <span>{{ email() }}</span>
-              </div>
+            <p class="mt-3 text-xs leading-relaxed text-slate-600">
+              Reach our principal engineering team directly for architecture reviews, robotics
+              integrations, or enterprise AI builds.
+            </p>
+            <div class="mt-4 border-t border-slate-100 pt-4 text-xs text-slate-600">
+              <span class="block text-[11px] font-semibold text-slate-400">Email</span>
+              <a
+                [href]="'mailto:' + email()"
+                class="mt-1 inline-block font-medium text-[#0B1120] hover:text-[#1D4ED8] hover:underline"
+              >
+                {{ email() }}
+              </a>
             </div>
           </div>
 
           <div class="rounded-xl border border-slate-200 bg-[#0B1120] p-6 text-white">
             <p class="font-display text-lg font-bold">Work With Our Team</p>
             <p class="mt-2 text-xs leading-relaxed text-slate-300">
-              Explore open engineering positions in Ahmedabad or start a technical discovery engagement.
+              Explore open engineering positions or visit our Contact page for our interactive office
+              map and discovery booking.
             </p>
             <div class="mt-5 flex flex-col gap-2.5">
               <button
@@ -63,7 +62,7 @@ import { SanitizedHtmlComponent } from '../components/sanitized-html.component.t
                 (click)="navigate.emit('contact')"
                 class="cursor-pointer rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-medium text-white hover:bg-blue-600"
               >
-                Hire Dhingal Nexus
+                Contact &amp; Hire Us
               </button>
               <button
                 type="button"
@@ -80,18 +79,11 @@ import { SanitizedHtmlComponent } from '../components/sanitized-html.component.t
   `,
 })
 export class AboutPageComponent {
-  readonly MapPinIcon = MapPin;
+  readonly MailIcon = Mail;
 
   readonly page = input<CmsPage | undefined>(undefined);
   readonly settings = input<SiteSettings | null>(null);
   readonly navigate = output<PublicRoute>();
 
-  readonly address = computed(
-    () =>
-      this.settings()?.office_address ||
-      'TNTC (The Nikol Trade Center), Virat Nagar Rd, near Kanba Hospital, Nikol, Ahmedabad, Gujarat 380049, India'
-  );
-  readonly latFormatted = computed(() => (this.settings()?.latitude ?? 23.033).toFixed(4));
-  readonly lngFormatted = computed(() => (this.settings()?.longitude ?? 72.6681).toFixed(4));
   readonly email = computed(() => this.settings()?.contact_email || 'contact@dhingalnexus.com');
 }

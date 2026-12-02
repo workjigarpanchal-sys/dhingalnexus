@@ -39,7 +39,7 @@ import { ServicesPageComponent } from './pages/services-page.component.ts';
         <app-navbar
           [currentRoute]="state.route()"
           [settings]="state.settings()"
-          (navigate)="state.navigate($event)"
+          (navigate)="state.navigate($event.route, $event.service)"
         ></app-navbar>
 
         <main class="flex-1">

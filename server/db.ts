@@ -585,20 +585,35 @@ function seedInitialData(): void {
     insertMany();
   }
 
-  // 7. Seed Site Settings if empty
-  const settingsCount = (db.prepare('SELECT COUNT(*) as cnt FROM site_settings').get() as { cnt: number }).cnt;
-  if (settingsCount === 0) {
+  // 7. Seed Site Settings if empty (and upgrade missing Contact nav / Instagram entry idempotently)
+  const settingsRow = db
+    .prepare('SELECT id, nav_items_json, social_links_json FROM site_settings WHERE id = ?')
+    .get('default') as { id: string; nav_items_json: string; social_links_json: string } | undefined;
+
+  if (!settingsRow) {
     const defaultNav = JSON.stringify([
-      { id: 'nav-services', label: 'What We Do', route: 'services', enabled: true },
-      { id: 'nav-blog', label: 'Blog', route: 'insights', enabled: true },
-      { id: 'nav-about', label: 'About Us', route: 'about', enabled: true },
-      { id: 'nav-careers', label: 'Careers', route: 'careers', enabled: true },
+      {
+        id: 'nav-services',
+        label: 'What We Do',
+        route: 'services',
+        enabled: true,
+        children: [
+          { id: 'sub-ai-agents', label: 'AI Agents & RAG', route: 'services', enabled: true },
+          { id: 'sub-robotics', label: 'Geek+ Warehouse Robotics', route: 'services', enabled: true },
+          { id: 'sub-commerce', label: 'Magento, Shopify & Laravel', route: 'services', enabled: true },
+        ],
+      },
+      { id: 'nav-blog', label: 'Blog', route: 'insights', enabled: true, children: [] },
+      { id: 'nav-about', label: 'About Us', route: 'about', enabled: true, children: [] },
+      { id: 'nav-careers', label: 'Careers', route: 'careers', enabled: true, children: [] },
+      { id: 'nav-contact', label: 'Contact', route: 'contact', enabled: true, children: [] },
     ]);
     const defaultSocials = JSON.stringify([
       { platform: 'LinkedIn', url: 'https://linkedin.com/company/dhingal-nexus', enabled: true },
       { platform: 'GitHub', url: 'https://github.com/dhingalnexus', enabled: true },
       { platform: 'X', url: 'https://x.com/dhingalnexus', enabled: true },
       { platform: 'YouTube', url: 'https://youtube.com/@dhingalnexus', enabled: false },
+      { platform: 'Instagram', url: 'https://instagram.com/dhingalnexus', enabled: false },
     ]);
 
     db.prepare(
@@ -624,6 +639,58 @@ function seedInitialData(): void {
       defaultSocials,
       nowIso
     );
+  } else {
+    try {
+      const existingNav = JSON.parse(settingsRow.nav_items_json || '[]') as Array<{
+        id?: string;
+        route?: string;
+        children?: unknown[];
+      }>;
+      let navChanged = false;
+      const normalizedNav = existingNav.map((item) => {
+        if (!Array.isArray(item.children)) {
+          navChanged = true;
+          return { ...item, children: [] };
+        }
+        return item;
+      });
+      if (!normalizedNav.some((item) => item.route === 'contact' || item.id === 'nav-contact')) {
+        normalizedNav.push({ id: 'nav-contact', label: 'Contact', route: 'contact', enabled: true, children: [] } as {
+          id: string;
+          label: string;
+          route: string;
+          enabled: boolean;
+          children: unknown[];
+        });
+        navChanged = true;
+      }
+
+      const existingSocials = JSON.parse(settingsRow.social_links_json || '[]') as Array<{
+        platform?: string;
+      }>;
+      let socialsChanged = false;
+      if (!existingSocials.some((s) => s.platform === 'Instagram')) {
+        existingSocials.push({
+          platform: 'Instagram',
+          url: 'https://instagram.com/dhingalnexus',
+          enabled: false,
+        } as { platform: string; url: string; enabled: boolean });
+        socialsChanged = true;
+      }
+
+      if (navChanged || socialsChanged) {
+        db.prepare(
+          'UPDATE site_settings SET nav_items_json = ?, social_links_json = ?, updated_at = ? WHERE id = ?'
+        ).run(
+          JSON.stringify(normalizedNav),
+          JSON.stringify(existingSocials),
+          nowIso,
+          'default'
+        );
+      }
+    } catch {
+      // Ignore parse errors on customized settings rows
+    }
   }
 
   // 8. Seed SEO Configs if empty

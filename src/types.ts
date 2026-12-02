@@ -175,11 +175,31 @@ export interface AdminAuthStatus {
   csrfToken: string | null;
 }
 
+export type NavRoute =
+  | 'home'
+  | 'services'
+  | 'insights'
+  | 'about'
+  | 'careers'
+  | 'contact'
+  | 'privacy'
+  | 'terms'
+  | 'cookies';
+
+export interface NavSubMenuItem {
+  id: string;
+  label: string;
+  route: NavRoute;
+  service?: string;
+  enabled: boolean;
+}
+
 export interface NavMenuItem {
   id: string;
   label: string;
-  route: 'services' | 'insights' | 'about' | 'careers' | 'contact';
+  route: NavRoute;
   enabled: boolean;
+  children?: NavSubMenuItem[];
 }
 
 export interface SocialLink {

@@ -221,16 +221,17 @@ import type { SiteSettings } from '../../types.ts';
         </div>
       </div>
 
-      <!-- Interactive Office Map pinned to TNTC Nikol Ahmedabad -->
+      <!-- Interactive Office Map pinned from Admin Latitude & Longitude -->
       <section class="mt-14 overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div class="flex flex-col justify-between gap-4 border-b border-slate-200 px-6 py-4 sm:flex-row sm:items-center">
-          <div class="flex items-center gap-2.5">
-            <lucide-icon [img]="MapPinIcon" class="h-4 w-4 text-[#1D4ED8]" [size]="16"></lucide-icon>
+          <div class="flex items-start gap-2.5">
+            <lucide-icon [img]="MapPinIcon" class="mt-0.5 h-4 w-4 shrink-0 text-[#1D4ED8]" [size]="16"></lucide-icon>
             <div>
               <h2 class="font-display text-sm font-bold text-[#0B1120]">
-                Dhingal Nexus — TNTC Nikol, Ahmedabad
+                {{ brandName() }} — Office Location Map
               </h2>
-              <p class="font-mono text-xs text-slate-500 tabular-nums">
+              <p class="mt-0.5 text-xs text-slate-600">{{ officeAddress() }}</p>
+              <p class="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums">
                 {{ latFormatted() }}° N, {{ lngFormatted() }}° E
               </p>
             </div>
@@ -239,7 +240,7 @@ import type { SiteSettings } from '../../types.ts';
             [href]="mapExternalUrl()"
             target="_blank"
             rel="noopener noreferrer nofollow"
-            class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8] hover:underline"
+            class="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#1D4ED8] hover:underline"
           >
             Open Interactive Map &amp; Directions
             <lucide-icon [img]="ExternalLinkIcon" class="h-3.5 w-3.5" [size]="14"></lucide-icon>
@@ -247,7 +248,7 @@ import type { SiteSettings } from '../../types.ts';
         </div>
         <div class="h-80 w-full bg-slate-100">
           <iframe
-            title="Dhingal Nexus Office Location Map"
+            title="Office Location Map"
             [src]="safeMapEmbedUrl()"
             class="h-full w-full border-0"
             loading="lazy"
@@ -290,6 +291,7 @@ export class ContactPageComponent {
     });
   }
 
+  readonly brandName = computed(() => this.settings()?.brand_name || 'Dhingal Nexus');
   readonly contactEmail = computed(() => this.settings()?.contact_email || 'contact@dhingalnexus.com');
   readonly officeAddress = computed(
     () =>

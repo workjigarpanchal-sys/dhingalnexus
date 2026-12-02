@@ -1,31 +1,69 @@
 import { Component, computed, effect, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
+  ArrowDown,
+  ArrowUp,
   Calendar,
   CircleCheck,
+  CornerDownRight,
   Globe,
   LucideAngularModule,
   MapPin,
+  Plus,
   Search,
   Share2,
+  Trash2,
 } from 'lucide-angular';
 import { apiFetch } from '../../lib/security.ts';
-import type { NavMenuItem, SeoConfig, SiteSettings, SocialLink } from '../../types.ts';
+import type { NavMenuItem, NavRoute, NavSubMenuItem, SeoConfig, SiteSettings, SocialLink } from '../../types.ts';
+
+const ROUTE_OPTIONS: Array<{ value: NavRoute; label: string }> = [
+  { value: 'home', label: '/home (Landing)' },
+  { value: 'services', label: '/services (What We Do)' },
+  { value: 'insights', label: '/insights (Blog)' },
+  { value: 'about', label: '/about (About Us)' },
+  { value: 'careers', label: '/careers (Careers)' },
+  { value: 'contact', label: '/contact (Contact & Map)' },
+  { value: 'privacy', label: '/privacy (Privacy Policy)' },
+  { value: 'terms', label: '/terms (Terms)' },
+  { value: 'cookies', label: '/cookies (Cookie Policy)' },
+];
 
 const DEFAULT_NAV: NavMenuItem[] = [
-  { id: 'nav-services', label: 'What We Do', route: 'services', enabled: true },
-  { id: 'nav-blog', label: 'Blog', route: 'insights', enabled: true },
-  { id: 'nav-about', label: 'About Us', route: 'about', enabled: true },
-  { id: 'nav-careers', label: 'Careers', route: 'careers', enabled: true },
+  {
+    id: 'nav-services',
+    label: 'What We Do',
+    route: 'services',
+    enabled: true,
+    children: [
+      { id: 'sub-ai-agents', label: 'AI Agents & RAG', route: 'services', enabled: true },
+      { id: 'sub-robotics', label: 'Geek+ Warehouse Robotics', route: 'services', enabled: true },
+      { id: 'sub-commerce', label: 'Magento, Shopify & Laravel', route: 'services', enabled: true },
+    ],
+  },
+  { id: 'nav-blog', label: 'Blog', route: 'insights', enabled: true, children: [] },
+  { id: 'nav-about', label: 'About Us', route: 'about', enabled: true, children: [] },
+  { id: 'nav-careers', label: 'Careers', route: 'careers', enabled: true, children: [] },
+  { id: 'nav-contact', label: 'Contact', route: 'contact', enabled: true, children: [] },
 ];
 
 const DEFAULT_SOCIALS: SocialLink[] = [
-  { platform: 'LinkedIn', url: 'https://linkedin.com', enabled: true },
-  { platform: 'GitHub', url: 'https://github.com', enabled: true },
-  { platform: 'X', url: 'https://x.com', enabled: false },
+  { platform: 'LinkedIn', url: 'https://linkedin.com/company/dhingal-nexus', enabled: true },
+  { platform: 'GitHub', url: 'https://github.com/dhingalnexus', enabled: true },
+  { platform: 'X', url: 'https://x.com/dhingalnexus', enabled: true },
   { platform: 'YouTube', url: '', enabled: false },
   { platform: 'Instagram', url: '', enabled: false },
 ];
+
+function mergeSocialLinks(incoming?: SocialLink[]): SocialLink[] {
+  const existing = incoming?.length ? incoming.map((s) => ({ ...s })) : [];
+  for (const fallback of DEFAULT_SOCIALS) {
+    if (!existing.some((s) => s.platform === fallback.platform)) {
+      existing.push({ ...fallback });
+    }
+  }
+  return existing;
+}
 
 @Component({
   selector: 'app-admin-site-settings-panel',
@@ -39,8 +77,8 @@ const DEFAULT_SOCIALS: SocialLink[] = [
             Site Branding, Integrations &amp; SEO Performance
           </h1>
           <p class="mt-1 text-xs text-slate-500">
-            Manage header logo &amp; menu, footer links, social profiles, Calendly booking, office
-            coordinates, and route-level SEO tags.
+            Manage header logo, menus &amp; submenus, social media icons, Calendly booking, office
+            coordinates (Contact Map), and route-level SEO tags.
           </p>
         </div>
 
@@ -53,7 +91,7 @@ const DEFAULT_SOCIALS: SocialLink[] = [
               (subTab() === 'branding' ? 'bg-white text-[#0B1120] shadow-sm' : 'text-slate-600')
             "
           >
-            Header, Footer, Map &amp; Calendly
+            Menus, Social Icons &amp; Map
           </button>
           <button
             type="button"
@@ -83,12 +121,12 @@ const DEFAULT_SOCIALS: SocialLink[] = [
             </div>
           }
 
-          <!-- Brand & Header -->
-          <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+          <!-- Brand & Header Menu + Submenus -->
+          <section class="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
             <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
               <lucide-icon [img]="GlobeIcon" class="h-4 w-4 text-[#1D4ED8]" [size]="16"></lucide-icon>
               <h2 class="font-display text-base font-bold text-[#0B1120]">
-                Brand Identity, Logo &amp; Header Menu
+                Brand Identity, Header Menu &amp; Submenus
               </h2>
             </div>
 
@@ -137,26 +175,159 @@ const DEFAULT_SOCIALS: SocialLink[] = [
               </div>
             </div>
 
-            <div class="pt-2">
-              <p class="text-xs font-semibold text-slate-700">Top Navigation Menu Items</p>
-              <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="space-y-3 pt-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="text-xs font-semibold text-slate-700">
+                    Top Navigation Menu &amp; Dropdown Submenus
+                  </p>
+                  <p class="text-[11px] text-slate-500">
+                    Reorder links, toggle visibility, pick destination pages, or attach dropdown
+                    submenus.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  (click)="addMenuItem()"
+                  [disabled]="navItems().length >= 12"
+                  class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0B1120] hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-40"
+                >
+                  <lucide-icon [img]="PlusIcon" class="h-3.5 w-3.5" [size]="14"></lucide-icon>
+                  Add Menu Item
+                </button>
+              </div>
+
+              <div class="space-y-3">
                 @for (item of navItems(); track item.id; let idx = $index) {
-                  <div class="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                    <input
-                      type="checkbox"
-                      [name]="'nav-enabled-' + item.id"
-                      [checked]="item.enabled"
-                      (change)="toggleNavItem(idx, $any($event.target).checked)"
-                    />
-                    <input
-                      type="text"
-                      [name]="'nav-label-' + item.id"
-                      required
-                      [ngModel]="item.label"
-                      (ngModelChange)="updateNavLabel(idx, $event)"
-                      class="flex-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs"
-                    />
-                    <span class="font-mono text-[11px] text-slate-500">/{{ item.route }}</span>
+                  <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        [name]="'nav-enabled-' + item.id"
+                        [checked]="item.enabled"
+                        (change)="toggleNavItem(idx, $any($event.target).checked)"
+                        title="Show menu item"
+                        class="h-4 w-4 cursor-pointer rounded border-slate-300"
+                      />
+
+                      <input
+                        type="text"
+                        [name]="'nav-label-' + item.id"
+                        required
+                        [ngModel]="item.label"
+                        (ngModelChange)="updateNavLabel(idx, $event)"
+                        placeholder="Menu label"
+                        class="min-w-[150px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium"
+                      />
+
+                      <select
+                        [name]="'nav-route-' + item.id"
+                        [ngModel]="item.route"
+                        (ngModelChange)="updateNavRoute(idx, $event)"
+                        class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-700"
+                      >
+                        @for (opt of routeOptions; track opt.value) {
+                          <option [value]="opt.value">{{ opt.label }}</option>
+                        }
+                      </select>
+
+                      <div class="flex items-center gap-1">
+                        <button
+                          type="button"
+                          (click)="addSubMenuItem(idx)"
+                          [disabled]="(item.children?.length || 0) >= 12"
+                          title="Add dropdown submenu"
+                          class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-40"
+                        >
+                          <lucide-icon [img]="PlusIcon" class="h-3 w-3" [size]="12"></lucide-icon>
+                          Submenu
+                        </button>
+                        <button
+                          type="button"
+                          (click)="moveNavItem(idx, -1)"
+                          [disabled]="idx === 0"
+                          title="Move up"
+                          class="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-[#0B1120] disabled:opacity-35"
+                        >
+                          <lucide-icon [img]="ArrowUpIcon" class="h-3.5 w-3.5" [size]="14"></lucide-icon>
+                        </button>
+                        <button
+                          type="button"
+                          (click)="moveNavItem(idx, 1)"
+                          [disabled]="idx === navItems().length - 1"
+                          title="Move down"
+                          class="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-[#0B1120] disabled:opacity-35"
+                        >
+                          <lucide-icon [img]="ArrowDownIcon" class="h-3.5 w-3.5" [size]="14"></lucide-icon>
+                        </button>
+                        <button
+                          type="button"
+                          (click)="removeNavItem(idx)"
+                          [disabled]="navItems().length <= 1"
+                          title="Delete menu item"
+                          class="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-red-600 hover:border-red-300 hover:bg-red-50 disabled:opacity-35"
+                        >
+                          <lucide-icon [img]="Trash2Icon" class="h-3.5 w-3.5" [size]="14"></lucide-icon>
+                        </button>
+                      </div>
+                    </div>
+
+                    @if (item.children && item.children.length > 0) {
+                      <div class="mt-3 space-y-2 border-t border-slate-200/80 pl-5 pt-3">
+                        @for (sub of item.children; track sub.id; let sIdx = $index) {
+                          <div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                            <lucide-icon
+                              [img]="CornerDownRightIcon"
+                              class="h-3.5 w-3.5 shrink-0 text-slate-400"
+                              [size]="14"
+                            ></lucide-icon>
+                            <input
+                              type="checkbox"
+                              [name]="'sub-enabled-' + sub.id"
+                              [checked]="sub.enabled"
+                              (change)="toggleSubMenuItem(idx, sIdx, $any($event.target).checked)"
+                              title="Show submenu item"
+                              class="h-3.5 w-3.5 cursor-pointer rounded border-slate-300"
+                            />
+                            <input
+                              type="text"
+                              [name]="'sub-label-' + sub.id"
+                              required
+                              [ngModel]="sub.label"
+                              (ngModelChange)="updateSubMenuLabel(idx, sIdx, $event)"
+                              placeholder="Submenu label"
+                              class="min-w-[140px] flex-1 rounded border border-slate-200 px-2 py-1 text-xs"
+                            />
+                            <select
+                              [name]="'sub-route-' + sub.id"
+                              [ngModel]="sub.route"
+                              (ngModelChange)="updateSubMenuRoute(idx, sIdx, $event)"
+                              class="rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700"
+                            >
+                              @for (opt of routeOptions; track opt.value) {
+                                <option [value]="opt.value">{{ opt.label }}</option>
+                              }
+                            </select>
+                            <input
+                              type="text"
+                              [name]="'sub-service-' + sub.id"
+                              [ngModel]="sub.service || ''"
+                              (ngModelChange)="updateSubMenuService(idx, sIdx, $event)"
+                              placeholder="Optional topic/service"
+                              class="w-36 rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600"
+                            />
+                            <button
+                              type="button"
+                              (click)="removeSubMenuItem(idx, sIdx)"
+                              title="Delete submenu item"
+                              class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-slate-200 text-red-600 hover:bg-red-50"
+                            >
+                              <lucide-icon [img]="Trash2Icon" class="h-3 w-3" [size]="12"></lucide-icon>
+                            </button>
+                          </div>
+                        }
+                      </div>
+                    }
                   </div>
                 }
               </div>
@@ -169,7 +340,7 @@ const DEFAULT_SOCIALS: SocialLink[] = [
               <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
                 <lucide-icon [img]="MapPinIcon" class="h-4 w-4 text-[#1D4ED8]" [size]="16"></lucide-icon>
                 <h2 class="font-display text-base font-bold text-[#0B1120]">
-                  Office Address &amp; Contact Map
+                  Office Address &amp; Contact Page Map
                 </h2>
               </div>
 
@@ -198,7 +369,7 @@ const DEFAULT_SOCIALS: SocialLink[] = [
 
               <div>
                 <label class="block text-xs font-semibold text-slate-700">
-                  Registered Office Address
+                  Registered Office Address (Contact Page)
                 </label>
                 <textarea
                   name="officeAddress"
@@ -211,7 +382,7 @@ const DEFAULT_SOCIALS: SocialLink[] = [
 
               <div class="grid grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs font-semibold text-slate-700">Latitude</label>
+                  <label class="block text-xs font-semibold text-slate-700">Map Latitude</label>
                   <input
                     type="number"
                     name="latitude"
@@ -222,7 +393,7 @@ const DEFAULT_SOCIALS: SocialLink[] = [
                   />
                 </div>
                 <div>
-                  <label class="block text-xs font-semibold text-slate-700">Longitude</label>
+                  <label class="block text-xs font-semibold text-slate-700">Map Longitude</label>
                   <input
                     type="number"
                     name="longitude"
@@ -233,6 +404,9 @@ const DEFAULT_SOCIALS: SocialLink[] = [
                   />
                 </div>
               </div>
+              <p class="text-[11px] text-slate-400">
+                Used to render the embedded interactive map on the Contact page.
+              </p>
             </section>
 
             <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
@@ -255,7 +429,7 @@ const DEFAULT_SOCIALS: SocialLink[] = [
                   class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs"
                 />
                 <p class="mt-1 text-[11px] text-slate-400">
-                  Displayed on the Home CTA and Hire Us / Contact scheduling card.
+                  Displayed on the Home CTA and Contact scheduling card.
                 </p>
               </div>
 
@@ -274,25 +448,60 @@ const DEFAULT_SOCIALS: SocialLink[] = [
             </section>
           </div>
 
-          <!-- Footer Social Media Links -->
+          <!-- Footer Social Media Icons -->
           <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
-            <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
-              <lucide-icon [img]="Share2Icon" class="h-4 w-4 text-[#1D4ED8]" [size]="16"></lucide-icon>
-              <h2 class="font-display text-base font-bold text-[#0B1120]">
-                Footer Social Media Links
-              </h2>
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div class="flex items-center gap-2">
+                <lucide-icon [img]="Share2Icon" class="h-4 w-4 text-[#1D4ED8]" [size]="16"></lucide-icon>
+                <h2 class="font-display text-base font-bold text-[#0B1120]">
+                  Footer Social Media Icons
+                </h2>
+              </div>
+              <span class="text-[11px] text-slate-500">
+                Enabled profiles appear as brand icons in the website footer.
+              </span>
             </div>
 
             <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
               @for (social of socialLinks(); track social.platform; let idx = $index) {
                 <div class="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                  <label class="flex w-28 items-center gap-2 text-xs font-semibold text-[#0B1120]">
+                  <label class="flex w-32 items-center gap-2 text-xs font-semibold text-[#0B1120]">
                     <input
                       type="checkbox"
                       [name]="'social-enabled-' + social.platform"
                       [checked]="social.enabled"
                       (change)="toggleSocial(idx, $any($event.target).checked)"
+                      class="h-4 w-4 cursor-pointer rounded border-slate-300"
                     />
+                    <span class="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-200 bg-white text-slate-700">
+                      @switch (social.platform) {
+                        @case ('LinkedIn') {
+                          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77Z" />
+                          </svg>
+                        }
+                        @case ('GitHub') {
+                          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2Z" />
+                          </svg>
+                        }
+                        @case ('X') {
+                          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                          </svg>
+                        }
+                        @case ('YouTube') {
+                          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814ZM9.545 15.568V8.432L15.818 12l-6.273 3.568Z" />
+                          </svg>
+                        }
+                        @case ('Instagram') {
+                          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3Z" />
+                          </svg>
+                        }
+                      }
+                    </span>
                     <span>{{ social.platform }}</span>
                   </label>
                   <input
@@ -489,12 +698,19 @@ const DEFAULT_SOCIALS: SocialLink[] = [
   `,
 })
 export class AdminSiteSettingsPanelComponent {
+  readonly ArrowDownIcon = ArrowDown;
+  readonly ArrowUpIcon = ArrowUp;
   readonly CalendarIcon = Calendar;
   readonly CircleCheckIcon = CircleCheck;
+  readonly CornerDownRightIcon = CornerDownRight;
   readonly GlobeIcon = Globe;
   readonly MapPinIcon = MapPin;
+  readonly PlusIcon = Plus;
   readonly SearchIcon = Search;
   readonly Share2Icon = Share2;
+  readonly Trash2Icon = Trash2;
+
+  readonly routeOptions = ROUTE_OPTIONS;
 
   readonly settings = input<SiteSettings | null>(null);
   readonly seoConfigs = input.required<SeoConfig[]>();
@@ -575,10 +791,15 @@ export class AdminSiteSettingsPanelComponent {
       this.latitude = String(s.latitude ?? 23.033);
       this.longitude = String(s.longitude ?? 72.6681);
       this.calendlyUrl = s.calendly_url || '';
-      this.navItems.set(s.nav_items?.length ? s.nav_items.map((x) => ({ ...x })) : DEFAULT_NAV);
-      this.socialLinks.set(
-        s.social_links?.length ? s.social_links.map((x) => ({ ...x })) : DEFAULT_SOCIALS
+      this.navItems.set(
+        s.nav_items?.length
+          ? s.nav_items.map((x) => ({
+              ...x,
+              children: Array.isArray(x.children) ? x.children.map((c) => ({ ...c })) : [],
+            }))
+          : DEFAULT_NAV.map((x) => ({ ...x, children: x.children ? [...x.children] : [] }))
       );
+      this.socialLinks.set(mergeSocialLinks(s.social_links));
     });
 
     effect(() => {
@@ -597,6 +818,31 @@ export class AdminSiteSettingsPanelComponent {
     });
   }
 
+  addMenuItem(): void {
+    const current = this.navItems();
+    if (current.length >= 12) return;
+    const id = `nav-${Date.now().toString(36)}`;
+    this.navItems.set([
+      ...current,
+      { id, label: 'New Link', route: 'services', enabled: true, children: [] },
+    ]);
+  }
+
+  removeNavItem(idx: number): void {
+    const current = this.navItems();
+    if (current.length <= 1) return;
+    this.navItems.set(current.filter((_, i) => i !== idx));
+  }
+
+  moveNavItem(idx: number, delta: -1 | 1): void {
+    const current = [...this.navItems()];
+    const target = idx + delta;
+    if (target < 0 || target >= current.length) return;
+    const [moved] = current.splice(idx, 1);
+    current.splice(target, 0, moved);
+    this.navItems.set(current);
+  }
+
   toggleNavItem(idx: number, enabled: boolean): void {
     const next = [...this.navItems()];
     next[idx] = { ...next[idx], enabled };
@@ -606,6 +852,71 @@ export class AdminSiteSettingsPanelComponent {
   updateNavLabel(idx: number, label: string): void {
     const next = [...this.navItems()];
     next[idx] = { ...next[idx], label };
+    this.navItems.set(next);
+  }
+
+  updateNavRoute(idx: number, route: NavRoute): void {
+    const next = [...this.navItems()];
+    next[idx] = { ...next[idx], route };
+    this.navItems.set(next);
+  }
+
+  addSubMenuItem(parentIdx: number): void {
+    const next = [...this.navItems()];
+    const parent = next[parentIdx];
+    const children = [...(parent.children || [])];
+    if (children.length >= 12) return;
+    const sub: NavSubMenuItem = {
+      id: `sub-${Date.now().toString(36)}-${children.length}`,
+      label: 'Submenu Item',
+      route: parent.route,
+      service: '',
+      enabled: true,
+    };
+    next[parentIdx] = { ...parent, children: [...children, sub] };
+    this.navItems.set(next);
+  }
+
+  removeSubMenuItem(parentIdx: number, subIdx: number): void {
+    const next = [...this.navItems()];
+    const parent = next[parentIdx];
+    const children = (parent.children || []).filter((_, i) => i !== subIdx);
+    next[parentIdx] = { ...parent, children };
+    this.navItems.set(next);
+  }
+
+  toggleSubMenuItem(parentIdx: number, subIdx: number, enabled: boolean): void {
+    const next = [...this.navItems()];
+    const parent = next[parentIdx];
+    const children = [...(parent.children || [])];
+    children[subIdx] = { ...children[subIdx], enabled };
+    next[parentIdx] = { ...parent, children };
+    this.navItems.set(next);
+  }
+
+  updateSubMenuLabel(parentIdx: number, subIdx: number, label: string): void {
+    const next = [...this.navItems()];
+    const parent = next[parentIdx];
+    const children = [...(parent.children || [])];
+    children[subIdx] = { ...children[subIdx], label };
+    next[parentIdx] = { ...parent, children };
+    this.navItems.set(next);
+  }
+
+  updateSubMenuRoute(parentIdx: number, subIdx: number, route: NavRoute): void {
+    const next = [...this.navItems()];
+    const parent = next[parentIdx];
+    const children = [...(parent.children || [])];
+    children[subIdx] = { ...children[subIdx], route };
+    this.navItems.set(next);
+  }
+
+  updateSubMenuService(parentIdx: number, subIdx: number, service: string): void {
+    const next = [...this.navItems()];
+    const parent = next[parentIdx];
+    const children = [...(parent.children || [])];
+    children[subIdx] = { ...children[subIdx], service };
+    next[parentIdx] = { ...parent, children };
     this.navItems.set(next);
   }
 
@@ -639,6 +950,20 @@ export class AdminSiteSettingsPanelComponent {
       return;
     }
 
+    const sanitizedNav = this.navItems().map((item) => ({
+      id: item.id,
+      label: item.label.trim() || 'Menu Link',
+      route: item.route,
+      enabled: item.enabled,
+      children: (item.children || []).map((c) => ({
+        id: c.id,
+        label: c.label.trim() || 'Submenu Link',
+        route: c.route,
+        service: c.service?.trim() || '',
+        enabled: c.enabled,
+      })),
+    }));
+
     this.savingSettings.set(true);
     const res = await apiFetch<{ ok: boolean }>('/api/admin/settings', {
       method: 'PUT',
@@ -654,7 +979,7 @@ export class AdminSiteSettingsPanelComponent {
         latitude: parsedLat,
         longitude: parsedLng,
         calendlyUrl: this.calendlyUrl,
-        navItems: this.navItems(),
+        navItems: sanitizedNav,
         socialLinks: this.socialLinks(),
       }),
     });
@@ -667,7 +992,7 @@ export class AdminSiteSettingsPanelComponent {
 
     this.settingsMsg.set({
       type: 'ok',
-      text: 'Header, footer, social links, Calendly, and map settings saved.',
+      text: 'Header menus, submenus, social icons, Calendly, and Contact map settings saved.',
     });
     this.refresh.emit();
     this.publicContentUpdated.emit();

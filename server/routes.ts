@@ -1524,6 +1524,26 @@ export function createApiRouter(): Router {
   // ADMIN SITE SETTINGS, SEO, TESTIMONIALS & FAQS
   // =========================================================================
 
+  const NavRouteSchema = z.enum([
+    'home',
+    'services',
+    'insights',
+    'about',
+    'careers',
+    'contact',
+    'privacy',
+    'terms',
+    'cookies',
+  ]);
+
+  const NavSubMenuSchema = z.object({
+    id: z.string().trim().min(1).max(40),
+    label: z.string().trim().min(1).max(40),
+    route: NavRouteSchema,
+    service: z.string().trim().max(60).optional().default(''),
+    enabled: z.boolean(),
+  });
+
   const UpdateSettingsSchema = z.object({
     brandName: z.string().trim().min(2).max(80),
     logoText: z.string().trim().min(2).max(80),
@@ -1540,13 +1560,14 @@ export function createApiRouter(): Router {
       .array(
         z.object({
           id: z.string().trim().min(1).max(40),
-          label: z.string().trim().min(1).max(32),
-          route: z.enum(['services', 'insights', 'about', 'careers', 'contact']),
+          label: z.string().trim().min(1).max(40),
+          route: NavRouteSchema,
           enabled: z.boolean(),
+          children: z.array(NavSubMenuSchema).max(12).optional().default([]),
         })
       )
       .min(1)
-      .max(6),
+      .max(12),
     socialLinks: z
       .array(
         z.object({

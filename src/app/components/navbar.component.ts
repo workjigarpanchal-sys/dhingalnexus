@@ -1,13 +1,24 @@
-import { Component, computed, input, output, signal } from '@angular/core';
-import { LucideAngularModule, Menu, X } from 'lucide-angular';
+import { Component, computed, HostListener, input, output, signal } from '@angular/core';
+import { ChevronDown, LucideAngularModule, Menu, X } from 'lucide-angular';
 import { safeExternalHref } from '../../lib/security.ts';
-import type { NavMenuItem, PublicRoute, SiteSettings } from '../../types.ts';
+import type { NavMenuItem, NavSubMenuItem, PublicRoute, SiteSettings } from '../../types.ts';
 
 const DEFAULT_NAV: NavMenuItem[] = [
-  { id: 'nav-services', label: 'What We Do', route: 'services', enabled: true },
-  { id: 'nav-blog', label: 'Blog', route: 'insights', enabled: true },
-  { id: 'nav-about', label: 'About Us', route: 'about', enabled: true },
-  { id: 'nav-careers', label: 'Careers', route: 'careers', enabled: true },
+  {
+    id: 'nav-services',
+    label: 'What We Do',
+    route: 'services',
+    enabled: true,
+    children: [
+      { id: 'sub-ai-agents', label: 'AI Agents & RAG', route: 'services', enabled: true },
+      { id: 'sub-robotics', label: 'Geek+ Warehouse Robotics', route: 'services', enabled: true },
+      { id: 'sub-commerce', label: 'Magento, Shopify & Laravel', route: 'services', enabled: true },
+    ],
+  },
+  { id: 'nav-blog', label: 'Blog', route: 'insights', enabled: true, children: [] },
+  { id: 'nav-about', label: 'About Us', route: 'about', enabled: true, children: [] },
+  { id: 'nav-careers', label: 'Careers', route: 'careers', enabled: true, children: [] },
+  { id: 'nav-contact', label: 'Contact', route: 'contact', enabled: true, children: [] },
 ];
 
 @Component({
@@ -34,21 +45,66 @@ const DEFAULT_NAV: NavMenuItem[] = [
           <span>{{ logoText() }}</span>
         </button>
 
-        <!-- Zone 2: Dynamic single-line text navigation links -->
-        <nav class="hidden items-center gap-7 md:flex" aria-label="Main navigation">
+        <!-- Zone 2: Dynamic single-line text navigation links with optional submenus -->
+        <nav class="hidden items-center gap-6 md:flex" aria-label="Main navigation">
           @for (item of navItems(); track item.id) {
-            <button
-              type="button"
-              (click)="handleNav(item.route)"
-              [class]="
-                'cursor-pointer whitespace-nowrap shrink-0 py-1 text-sm font-medium transition-colors ' +
-                (currentRoute() === item.route
-                  ? 'text-[#0B1120] underline decoration-[#1D4ED8] decoration-2 underline-offset-8'
-                  : 'text-slate-600 hover:text-[#0B1120] hover:underline hover:decoration-slate-300 hover:underline-offset-8')
-              "
+            <div
+              class="relative"
+              (mouseenter)="onMouseEnterItem(item)"
+              (mouseleave)="onMouseLeaveItem(item)"
             >
-              {{ item.label }}
-            </button>
+              <div class="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  (click)="handleTopLevelClick(item)"
+                  [class]="
+                    'cursor-pointer whitespace-nowrap shrink-0 py-1 text-sm font-medium transition-colors ' +
+                    (isItemActive(item)
+                      ? 'text-[#0B1120] underline decoration-[#1D4ED8] decoration-2 underline-offset-8'
+                      : 'text-slate-600 hover:text-[#0B1120] hover:underline hover:decoration-slate-300 hover:underline-offset-8')
+                  "
+                >
+                  {{ item.label }}
+                </button>
+                @if (enabledChildren(item).length > 0) {
+                  <button
+                    type="button"
+                    (click)="toggleDropdown($event, item.id)"
+                    [attr.aria-expanded]="openDropdownId() === item.id"
+                    [attr.aria-label]="'Toggle ' + item.label + ' submenu'"
+                    class="cursor-pointer rounded p-0.5 text-slate-400 transition-colors hover:text-[#0B1120]"
+                  >
+                    <lucide-icon
+                      [img]="ChevronDownIcon"
+                      [class]="
+                        'h-3.5 w-3.5 transition-transform ' +
+                        (openDropdownId() === item.id ? 'rotate-180 text-[#1D4ED8]' : '')
+                      "
+                      [size]="14"
+                    ></lucide-icon>
+                  </button>
+                }
+              </div>
+
+              @if (enabledChildren(item).length > 0 && openDropdownId() === item.id) {
+                <div
+                  class="absolute left-0 top-full z-50 pt-2"
+                  (click)="$event.stopPropagation()"
+                >
+                  <div class="min-w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                    @for (sub of enabledChildren(item); track sub.id) {
+                      <button
+                        type="button"
+                        (click)="handleSubNav(sub)"
+                        class="flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#1D4ED8]"
+                      >
+                        <span>{{ sub.label }}</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
           }
         </nav>
 
@@ -75,18 +131,33 @@ const DEFAULT_NAV: NavMenuItem[] = [
 
       @if (mobileOpen()) {
         <div class="border-t border-slate-200 bg-white px-6 py-4 md:hidden">
-          <div class="flex flex-col gap-3">
+          <div class="flex flex-col gap-2">
             @for (item of navItems(); track item.id) {
-              <button
-                type="button"
-                (click)="handleNav(item.route)"
-                [class]="
-                  'py-2 text-left text-sm font-medium ' +
-                  (currentRoute() === item.route ? 'text-[#1D4ED8]' : 'text-slate-700')
-                "
-              >
-                {{ item.label }}
-              </button>
+              <div>
+                <button
+                  type="button"
+                  (click)="handleNav(item.route)"
+                  [class]="
+                    'w-full py-2 text-left text-sm font-medium ' +
+                    (currentRoute() === item.route ? 'text-[#1D4ED8]' : 'text-slate-700')
+                  "
+                >
+                  {{ item.label }}
+                </button>
+                @if (enabledChildren(item).length > 0) {
+                  <div class="ml-3 flex flex-col gap-1 border-l border-slate-200 pl-3 pb-1">
+                    @for (sub of enabledChildren(item); track sub.id) {
+                      <button
+                        type="button"
+                        (click)="handleSubNav(sub)"
+                        class="py-1.5 text-left text-xs font-medium text-slate-600 hover:text-[#1D4ED8]"
+                      >
+                        {{ sub.label }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
             }
             <button
               type="button"
@@ -102,14 +173,16 @@ const DEFAULT_NAV: NavMenuItem[] = [
   `,
 })
 export class NavbarComponent {
+  readonly ChevronDownIcon = ChevronDown;
   readonly MenuIcon = Menu;
   readonly XIcon = X;
 
   readonly currentRoute = input.required<PublicRoute>();
   readonly settings = input<SiteSettings | null>(null);
-  readonly navigate = output<PublicRoute>();
+  readonly navigate = output<{ route: PublicRoute; service?: string }>();
 
   readonly mobileOpen = signal(false);
+  readonly openDropdownId = signal<string | null>(null);
 
   readonly navItems = computed(() => {
     const s = this.settings();
@@ -124,8 +197,57 @@ export class NavbarComponent {
   });
   readonly ctaLabel = computed(() => this.settings()?.header_cta_label || 'Hire Us');
 
-  handleNav(route: PublicRoute): void {
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    this.openDropdownId.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.openDropdownId.set(null);
     this.mobileOpen.set(false);
-    this.navigate.emit(route);
+  }
+
+  enabledChildren(item: NavMenuItem): NavSubMenuItem[] {
+    return (item.children || []).filter((c) => c.enabled);
+  }
+
+  isItemActive(item: NavMenuItem): boolean {
+    if (this.currentRoute() === item.route) return true;
+    return this.enabledChildren(item).some((c) => c.route === this.currentRoute());
+  }
+
+  onMouseEnterItem(item: NavMenuItem): void {
+    if (this.enabledChildren(item).length > 0) {
+      this.openDropdownId.set(item.id);
+    }
+  }
+
+  onMouseLeaveItem(item: NavMenuItem): void {
+    if (this.openDropdownId() === item.id) {
+      this.openDropdownId.set(null);
+    }
+  }
+
+  toggleDropdown(event: Event, id: string): void {
+    event.stopPropagation();
+    this.openDropdownId.set(this.openDropdownId() === id ? null : id);
+  }
+
+  handleTopLevelClick(item: NavMenuItem): void {
+    this.handleNav(item.route);
+  }
+
+  handleSubNav(sub: NavSubMenuItem): void {
+    this.openDropdownId.set(null);
+    this.mobileOpen.set(false);
+    const service = sub.service?.trim() ? sub.service.trim() : undefined;
+    this.navigate.emit({ route: sub.route, service });
+  }
+
+  handleNav(route: PublicRoute, service?: string): void {
+    this.openDropdownId.set(null);
+    this.mobileOpen.set(false);
+    this.navigate.emit({ route, service });
   }
 }
