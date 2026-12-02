@@ -9,7 +9,7 @@ export default defineConfig(() => {
     plugins: [
       angular({
         tsconfig: path.resolve(import.meta.dirname, 'tsconfig.app.json'),
-        liveReload: process.env.DISABLE_HMR !== 'true',
+        liveReload: false,
       }),
       tailwindcss(),
       {
@@ -34,7 +34,8 @@ export default defineConfig(() => {
       },
     },
     server: {
-      hmr: process.env.DISABLE_HMR !== 'true',
+      hmr: false,
+      ws: false,
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };
