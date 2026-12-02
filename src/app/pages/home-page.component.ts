@@ -22,65 +22,64 @@ import { ResilientImageComponent } from '../components/resilient-image.component
           <div class="mx-auto max-w-6xl px-6 py-16 lg:py-20">
             @if (sections().hero) {
               <div class="grid grid-cols-1 items-stretch gap-12 lg:grid-cols-12">
-            <div class="flex flex-col justify-between lg:col-span-6">
-              <div>
-                <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">
-                  Ahmedabad Engineering Studio · dhingalnexus.com
-                </p>
-                <h1
-                  class="mt-4 font-display font-bold tracking-tight text-[#0B1120] [text-wrap:balance]"
-                  style="font-size: clamp(2.25rem, 4vw, 3.5rem); line-height: 1.08"
-                >
-                  AI Agents, RAG, Geek+ Robotics &amp; Full-Stack Commerce
-                </h1>
-                <p class="mt-6 max-w-xl text-base leading-relaxed text-slate-600">
-                  Dhingal Nexus builds autonomous AI agents, private RAG &amp; LLM pipelines,
-                  custom AI chatbots, Geek+ warehouse robotics integrations, and scalable
-                  Magento 1/2, Shopify, Laravel, WordPress, Python, Angular, React &amp; Node.js
-                  platforms.
-                </p>
-              </div>
+                <div class="flex flex-col justify-between lg:col-span-6">
+                  <div>
+                    <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">
+                      Dhingal Nexus · Ahmedabad &amp; Global Engineering
+                    </p>
+                    <h1
+                      class="mt-4 font-display font-bold tracking-tight text-[#0B1120] [text-wrap:balance]"
+                      style="font-size: clamp(2.25rem, 4vw, 3.75rem); line-height: 1.06"
+                    >
+                      Production AI, Geek+ Robotics &amp; Scalable Commerce
+                    </h1>
+                    <p class="mt-6 max-w-xl text-base leading-relaxed text-slate-600">
+                      Dhingal Nexus designs and ships autonomous AI agents, private RAG pipelines,
+                      Geek+ warehouse automation middleware, and high-throughput Magento, Shopify,
+                      Laravel, Python, and TypeScript platforms built for measurable uptime.
+                    </p>
+                  </div>
 
-              <div class="mt-10 flex flex-wrap items-center gap-4">
-                <button
-                  type="button"
-                  (click)="navigate.emit({ route: 'hire-us', service: 'AI Agents' })"
-                  class="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg bg-[#0B1120] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#1D4ED8]"
-                >
-                  Hire Us
-                  <lucide-icon [img]="ArrowRightIcon" class="h-4 w-4" [size]="16"></lucide-icon>
-                </button>
-                @if (safeCalendly()) {
-                  <a
-                    [href]="safeCalendly()!"
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    class="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-[#0B1120] transition-colors hover:border-[#1D4ED8] hover:text-[#1D4ED8]"
-                  >
-                    <lucide-icon [img]="CalendarIcon" class="h-4 w-4" [size]="16"></lucide-icon>
-                    Book Calendly Call
-                  </a>
-                }
-                <button
-                  type="button"
-                  (click)="navigate.emit({ route: 'services' })"
-                  class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap px-2 py-3 text-sm font-medium text-slate-700 underline-offset-4 hover:text-[#0B1120] hover:underline"
-                >
-                  What We Do
-                </button>
-              </div>
-            </div>
+                  <div class="mt-10 flex flex-wrap items-center gap-5">
+                    <button
+                      type="button"
+                      (click)="navigate.emit({ route: 'contact' })"
+                      class="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg bg-[#0B1120] px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#1D4ED8]"
+                    >
+                      Get in Touch
+                      <lucide-icon [img]="ArrowRightIcon" class="h-4 w-4" [size]="16"></lucide-icon>
+                    </button>
+                    @if (safeCalendly()) {
+                      <a
+                        [href]="safeCalendly()!"
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-[#0B1120] transition-colors duration-150 hover:border-[#1D4ED8] hover:text-[#1D4ED8]"
+                      >
+                        <lucide-icon [img]="CalendarIcon" class="h-4 w-4" [size]="16"></lucide-icon>
+                        Book Discovery Call
+                      </a>
+                    }
+                    <button
+                      type="button"
+                      (click)="navigate.emit({ route: 'services' })"
+                      class="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap py-2 text-sm font-medium text-slate-700 underline-offset-4 transition-colors hover:text-[#0B1120] hover:underline"
+                    >
+                      What We Do
+                    </button>
+                  </div>
+                </div>
 
-            <div class="lg:col-span-6">
-              <div class="h-full min-h-[280px] overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
-                <app-resilient-image
-                  src="/src/assets/images/hero_dhingal_engineering_1795782941056.jpg"
-                  alt="Dhingal Nexus enterprise AI and robotics engineering workspace in Ahmedabad"
-                  imgClass="h-full w-full object-cover"
-                ></app-resilient-image>
+                <div class="lg:col-span-6">
+                  <div class="aspect-[16/10] h-full min-h-[280px] overflow-hidden rounded-xl border border-slate-200 bg-slate-900 lg:aspect-auto">
+                    <app-resilient-image
+                      src="/src/assets/images/hero_dhingal_engineering_1795782941056.jpg"
+                      alt="Dhingal Nexus enterprise AI and robotics engineering workspace"
+                      imgClass="h-full w-full object-cover"
+                    ></app-resilient-image>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
             }
 
           <!-- Quantified Proof Strip -->
