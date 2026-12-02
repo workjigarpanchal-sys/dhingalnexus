@@ -90,7 +90,22 @@ import { SanitizedHtmlComponent } from '../components/sanitized-html.component.t
           }
         </div>
 
-        @if (filtered().length === 0) {
+        @if (error() && posts().length === 0) {
+          <div class="mt-12 rounded-xl border border-red-200 bg-red-50 p-10 text-center">
+            <p class="text-sm font-medium text-red-800">{{ error() }}</p>
+            <button
+              type="button"
+              (click)="retry.emit()"
+              class="mt-3 cursor-pointer rounded-lg bg-[#0B1120] px-4 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8]"
+            >
+              Retry Loading Articles
+            </button>
+          </div>
+        } @else if (loading() && posts().length === 0) {
+          <div class="mt-12 rounded-xl border border-slate-200 bg-white p-12 text-center">
+            <p class="text-sm text-slate-500">Loading engineering articles...</p>
+          </div>
+        } @else if (filtered().length === 0) {
           <div class="mt-12 rounded-xl border border-slate-200 bg-white p-12 text-center">
             <p class="text-sm font-medium text-[#0B1120]">No matching articles found.</p>
             <button
@@ -151,7 +166,10 @@ export class InsightsPageComponent {
 
   readonly posts = input.required<BlogPost[]>();
   readonly selectedPost = input<BlogPost | null>(null);
+  readonly loading = input<boolean>(false);
+  readonly error = input<string | null>(null);
   readonly selectPost = output<BlogPost | null>();
+  readonly retry = output<void>();
 
   readonly categories = ['All', 'Robotics', 'Enterprise AI', 'AI Agents', 'Commerce', 'Security'];
   readonly category = signal('All');

@@ -84,7 +84,9 @@ type AdminTab = 'analytics' | 'inquiries' | 'careers' | 'cms' | 'site' | 'securi
             {{
               authStatus()?.needsInitialSetup
                 ? 'Claim the initial administrator account. Your password is hashed with bcrypt (12 rounds) and stored exclusively on the server.'
-                : 'Sessions use short-lived HttpOnly JWT cookies with CSRF verification and progressive brute-force lockout.'
+                : authStatus()?.envManaged
+                  ? 'Server-managed authentication is active (ADMIN_PASSWORD). Enter your admin email and configured server password.'
+                  : 'Sessions use short-lived HttpOnly JWT cookies with CSRF verification and progressive brute-force lockout.'
             }}
           </p>
 
@@ -93,8 +95,17 @@ type AdminTab = 'analytics' | 'inquiries' | 'careers' | 'cms' | 'site' | 'securi
             class="mt-6 space-y-4"
           >
             @if (authError()) {
-              <div class="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
-                {{ authError() }}
+              <div class="space-y-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+                <p>{{ authError() }}</p>
+                @if (!authStatus()) {
+                  <button
+                    type="button"
+                    (click)="checkSession()"
+                    class="cursor-pointer font-semibold underline hover:text-red-950"
+                  >
+                    Retry Session Check
+                  </button>
+                }
               </div>
             }
 
@@ -1420,6 +1431,7 @@ export class AdminDashboardComponent implements OnInit {
 
   async checkSession(): Promise<void> {
     this.checkingAuth.set(true);
+    this.authError.set(null);
     const res = await apiFetch<AdminAuthStatus>('/api/admin/auth/status');
     this.checkingAuth.set(false);
     if (res.ok && res.data) {
@@ -1427,10 +1439,16 @@ export class AdminDashboardComponent implements OnInit {
       setInMemoryCsrfToken(res.data.csrfToken || null);
       if (res.data.adminEmail) {
         this.emailInput = res.data.adminEmail;
+      } else if (res.data.envManaged && !this.emailInput.trim()) {
+        this.emailInput = 'admin@dhingalnexus.com';
       }
       if (res.data.authenticated) {
         this.loadActiveTabData();
       }
+    } else {
+      this.authError.set(
+        res.error || 'Unable to verify Admin API status. Ensure the Express server is running.'
+      );
     }
   }
 

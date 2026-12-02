@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import type { CmsPage } from '../../types.ts';
 import { SanitizedHtmlComponent } from '../components/sanitized-html.component.ts';
 
@@ -23,8 +23,21 @@ import { SanitizedHtmlComponent } from '../components/sanitized-html.component.t
       <div class="mt-8 rounded-xl border border-slate-200 bg-white p-8 sm:p-10">
         @if (page()) {
           <app-sanitized-html [html]="page()!.content_html"></app-sanitized-html>
-        } @else {
+        } @else if (error()) {
+          <div class="space-y-3">
+            <p class="text-sm font-medium text-red-700">{{ error() }}</p>
+            <button
+              type="button"
+              (click)="retry.emit()"
+              class="cursor-pointer rounded-lg bg-[#0B1120] px-4 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8]"
+            >
+              Retry Loading Document
+            </button>
+          </div>
+        } @else if (loading()) {
           <p class="text-sm text-slate-500">Loading document...</p>
+        } @else {
+          <p class="text-sm text-slate-500">Policy document content is currently unavailable.</p>
         }
       </div>
     </div>
@@ -32,6 +45,9 @@ import { SanitizedHtmlComponent } from '../components/sanitized-html.component.t
 })
 export class LegalPageComponent {
   readonly page = input<CmsPage | undefined>(undefined);
+  readonly loading = input<boolean>(false);
+  readonly error = input<string | null>(null);
+  readonly retry = output<void>();
 
   formatDate(iso: string): string {
     return new Date(iso).toLocaleDateString();

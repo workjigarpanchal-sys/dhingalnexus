@@ -65,6 +65,9 @@ import { ServicesPageComponent } from './pages/services-page.component.ts';
               <app-about-page
                 [page]="state.getCmsPage('about')"
                 [settings]="state.settings()"
+                [loading]="state.contentLoading()"
+                [error]="state.contentError()"
+                (retry)="state.loadPublicContent()"
                 (navigate)="state.navigate($event)"
               ></app-about-page>
             }
@@ -72,11 +75,19 @@ import { ServicesPageComponent } from './pages/services-page.component.ts';
               <app-insights-page
                 [posts]="state.posts()"
                 [selectedPost]="state.selectedPost()"
+                [loading]="state.contentLoading()"
+                [error]="state.contentError()"
+                (retry)="state.loadPublicContent()"
                 (selectPost)="state.selectPost($event)"
               ></app-insights-page>
             }
             @case ('careers') {
-              <app-careers-page [roles]="state.roles()"></app-careers-page>
+              <app-careers-page
+                [roles]="state.roles()"
+                [loading]="state.contentLoading()"
+                [loadError]="state.contentError()"
+                (retry)="state.loadPublicContent()"
+              ></app-careers-page>
             }
             @case ('hire-us') {
               <app-hire-us-page
@@ -92,13 +103,28 @@ import { ServicesPageComponent } from './pages/services-page.component.ts';
               ></app-contact-page>
             }
             @case ('privacy') {
-              <app-legal-page [page]="state.getCmsPage('privacy')"></app-legal-page>
+              <app-legal-page
+                [page]="state.getCmsPage('privacy')"
+                [loading]="state.contentLoading()"
+                [error]="state.contentError()"
+                (retry)="state.loadPublicContent()"
+              ></app-legal-page>
             }
             @case ('terms') {
-              <app-legal-page [page]="state.getCmsPage('terms')"></app-legal-page>
+              <app-legal-page
+                [page]="state.getCmsPage('terms')"
+                [loading]="state.contentLoading()"
+                [error]="state.contentError()"
+                (retry)="state.loadPublicContent()"
+              ></app-legal-page>
             }
             @case ('cookies') {
-              <app-legal-page [page]="state.getCmsPage('cookies')"></app-legal-page>
+              <app-legal-page
+                [page]="state.getCmsPage('cookies')"
+                [loading]="state.contentLoading()"
+                [error]="state.contentError()"
+                (retry)="state.loadPublicContent()"
+              ></app-legal-page>
             }
           }
         </main>

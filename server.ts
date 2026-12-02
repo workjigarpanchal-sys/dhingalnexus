@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { initializeDatabase } from './server/db.ts';
 import { createApiRouter } from './server/routes.ts';
-import { apiSecurityHeaders, getAllowedOrigins } from './server/security.ts';
+import { apiSecurityHeaders, getAllowedOrigins, isHttpsRequest } from './server/security.ts';
 
 function resolveServerPort(): number {
   const portArgIdx = process.argv.indexOf('--port');
@@ -26,12 +26,13 @@ async function startServer() {
   const distDir = fs.existsSync(path.resolve(import.meta.dirname, 'dist', 'index.html'))
     ? path.resolve(import.meta.dirname, 'dist')
     : path.resolve(process.cwd(), 'dist');
+  const explicitDev =
+    process.env.NODE_ENV === 'development' || process.env.npm_lifecycle_event === 'dev';
   const isProd =
-    process.env.NODE_ENV === 'production' ||
-    Boolean(process.env.K_SERVICE) ||
-    process.env.npm_lifecycle_event === 'start' ||
-    (process.env.NODE_ENV !== 'development' &&
-      process.env.npm_lifecycle_event !== 'dev' &&
+    !explicitDev &&
+    (process.env.NODE_ENV === 'production' ||
+      process.env.npm_lifecycle_event === 'start' ||
+      Boolean(process.env.K_SERVICE) ||
       fs.existsSync(path.join(distDir, 'index.html')));
   const port = resolveServerPort();
 
@@ -44,8 +45,6 @@ async function startServer() {
     process.env.STRICT_FRAMEGUARD === 'true'
       ? ["'self'"]
       : ["'self'", 'https://aistudio.google.com', 'https://*.usercontent.goog', 'https://*.cloud.google.com'];
-
-  const isHttpsDeployment = Boolean(process.env.APP_URL?.trim().startsWith('https://'));
 
   app.use(
     helmet({
@@ -62,9 +61,10 @@ async function startServer() {
           baseUri: ["'self'"],
           formAction: ["'self'"],
           frameAncestors,
-          upgradeInsecureRequests: isHttpsDeployment ? [] : null,
+          upgradeInsecureRequests: null,
         },
       },
+      hsts: false,
       // Enforce X-Frame-Options: DENY on API responses (via apiSecurityHeaders) and in strict standalone mode
       frameguard: process.env.STRICT_FRAMEGUARD === 'true' ? { action: 'deny' } : false,
       xContentTypeOptions: true,
@@ -72,25 +72,57 @@ async function startServer() {
     })
   );
 
-  // Strict CORS locked down to configured frontend origin + dev origin (never wildcard on auth endpoints)
+  // Only send HSTS on genuine non-localhost HTTPS requests so local http://localhost never upgrades unexpectedly
+  app.use((req, res, next) => {
+    const isLocalHost =
+      req.hostname === 'localhost' || req.hostname === '127.0.0.1' || req.hostname === '::1';
+    if (!isLocalHost && isHttpsRequest(req)) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  // Strict CORS locked down to same-host requests, configured frontend origins, and local dev loopback
   const allowedOrigins = getAllowedOrigins();
   app.use(
-    cors({
-      origin(origin, callback) {
-        if (!origin) {
-          callback(null, true);
-          return;
+    cors((req, callback) => {
+      const origin = req.get('origin');
+      if (!origin) {
+        callback(null, { origin: true, credentials: true });
+        return;
+      }
+
+      const normalized = origin.replace(/\/$/, '');
+      const requestHost = (req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+
+      let isAllowed = allowedOrigins.includes(normalized);
+      if (!isAllowed) {
+        try {
+          const parsed = new URL(origin);
+          if (requestHost && parsed.host === requestHost) {
+            isAllowed = true;
+          } else if (
+            !isProd &&
+            (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+          ) {
+            isAllowed = true;
+          }
+        } catch {
+          isAllowed = false;
         }
-        const normalized = origin.replace(/\/$/, '');
-        if (allowedOrigins.includes(normalized)) {
-          callback(null, true);
-          return;
-        }
-        callback(new Error('Origin not allowed by CORS policy.'));
-      },
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Requested-With', 'X-Frame-Context'],
+      }
+
+      if (isAllowed) {
+        callback(null, {
+          origin: true,
+          credentials: true,
+          methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+          allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Requested-With', 'X-Frame-Context'],
+        });
+        return;
+      }
+
+      callback(new Error('Origin not allowed by CORS policy.'));
     })
   );
 

@@ -1,4 +1,4 @@
-import { Component, computed, effect, input, signal } from '@angular/core';
+import { Component, computed, effect, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CircleCheck, LucideAngularModule } from 'lucide-angular';
 import { apiFetch } from '../../lib/security.ts';
@@ -26,7 +26,22 @@ import type { CareerRole } from '../../types.ts';
           <h2 class="font-display text-lg font-bold text-[#0B1120]">
             Open Positions ({{ roles().length }})
           </h2>
-          @if (roles().length === 0) {
+          @if (loadError() && roles().length === 0) {
+            <div class="space-y-3 rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+              <p>{{ loadError() }}</p>
+              <button
+                type="button"
+                (click)="retry.emit()"
+                class="cursor-pointer rounded-lg bg-[#0B1120] px-4 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8]"
+              >
+                Retry Loading Open Roles
+              </button>
+            </div>
+          } @else if (loading() && roles().length === 0) {
+            <div class="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
+              Loading open positions...
+            </div>
+          } @else if (roles().length === 0) {
             <div class="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600">
               No open roles at the moment. Reach out directly at contact&#64;dhingalnexus.com.
             </div>
@@ -193,6 +208,9 @@ export class CareersPageComponent {
   readonly CircleCheckIcon = CircleCheck;
 
   readonly roles = input.required<CareerRole[]>();
+  readonly loading = input<boolean>(false);
+  readonly loadError = input<string | null>(null);
+  readonly retry = output<void>();
 
   readonly selectedRole = signal<CareerRole | null>(null);
   readonly activeRole = computed(() => this.selectedRole() || this.roles()[0] || null);

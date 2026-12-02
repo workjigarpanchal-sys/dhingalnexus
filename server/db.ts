@@ -454,11 +454,11 @@ export function parseUiConfig(rawJson: string | undefined, fallbackHeaderLogoUrl
 function seedInitialData(): void {
   const nowIso = new Date().toISOString();
 
-  // 1. Seed CMS Pages if empty
+  // 1. Seed CMS Pages idempotently (guarantees about, privacy, terms, cookies always exist)
   const pageCount = (db.prepare('SELECT COUNT(*) as cnt FROM cms_pages').get() as { cnt: number }).cnt;
-  if (pageCount === 0) {
+  if (pageCount < 4) {
     const insertPage = db.prepare(`
-      INSERT INTO cms_pages (slug, title, subtitle, content_html, updated_at, updated_by)
+      INSERT OR IGNORE INTO cms_pages (slug, title, subtitle, content_html, updated_at, updated_by)
       VALUES (?, ?, ?, ?, ?, ?)
     `);
 

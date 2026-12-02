@@ -24,8 +24,21 @@ import { SanitizedHtmlComponent } from '../components/sanitized-html.component.t
         <div class="rounded-xl border border-slate-200 bg-white p-8 lg:col-span-8">
           @if (page()) {
             <app-sanitized-html [html]="page()!.content_html"></app-sanitized-html>
-          } @else {
+          } @else if (error()) {
+            <div class="space-y-3">
+              <p class="text-sm font-medium text-red-700">{{ error() }}</p>
+              <button
+                type="button"
+                (click)="retry.emit()"
+                class="cursor-pointer rounded-lg bg-[#0B1120] px-4 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8]"
+              >
+                Retry Loading Content
+              </button>
+            </div>
+          } @else if (loading()) {
             <p class="text-sm text-slate-500">Loading company profile...</p>
+          } @else {
+            <p class="text-sm text-slate-500">Company profile content is currently unavailable.</p>
           }
         </div>
 
@@ -83,7 +96,10 @@ export class AboutPageComponent {
 
   readonly page = input<CmsPage | undefined>(undefined);
   readonly settings = input<SiteSettings | null>(null);
+  readonly loading = input<boolean>(false);
+  readonly error = input<string | null>(null);
   readonly navigate = output<PublicRoute>();
+  readonly retry = output<void>();
 
   readonly email = computed(() => this.settings()?.contact_email || 'contact@dhingalnexus.com');
 }

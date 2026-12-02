@@ -27,28 +27,48 @@ interface BootstrapResponse {
   roles: CareerRole[];
 }
 
-function routeFromHash(): PublicRoute {
+const VALID_ROUTES: PublicRoute[] = [
+  'home',
+  'services',
+  'about',
+  'insights',
+  'careers',
+  'hire-us',
+  'contact',
+  'privacy',
+  'terms',
+  'cookies',
+  'admin',
+];
+
+function resolveRouteFromLocation(): PublicRoute {
   if (typeof window === 'undefined') return 'home';
-  const clean = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
-  const valid: PublicRoute[] = [
-    'home',
-    'services',
-    'about',
-    'insights',
-    'careers',
-    'hire-us',
-    'contact',
-    'privacy',
-    'terms',
-    'cookies',
-    'admin',
-  ];
-  return valid.includes(clean as PublicRoute) ? (clean as PublicRoute) : 'home';
+
+  const rawHash = window.location.hash.replace(/^#\/?/, '').split('?')[0].trim().toLowerCase();
+  if (rawHash) {
+    const hashBase = rawHash.split('/')[0];
+    if (VALID_ROUTES.includes(hashBase as PublicRoute)) {
+      return hashBase as PublicRoute;
+    }
+  }
+
+  const rawPath = window.location.pathname
+    .replace(/^\/+|\/+$/g, '')
+    .trim()
+    .toLowerCase();
+  if (rawPath) {
+    const pathBase = rawPath.split('/')[0];
+    if (VALID_ROUTES.includes(pathBase as PublicRoute)) {
+      return pathBase as PublicRoute;
+    }
+  }
+
+  return 'home';
 }
 
 @Injectable({ providedIn: 'root' })
 export class AppStateService {
-  readonly route = signal<PublicRoute>(routeFromHash());
+  readonly route = signal<PublicRoute>(resolveRouteFromLocation());
   readonly prefillService = signal<string | undefined>(undefined);
   readonly selectedPost = signal<BlogPost | null>(null);
 
@@ -60,19 +80,24 @@ export class AppStateService {
   readonly posts = signal<BlogPost[]>([]);
   readonly roles = signal<CareerRole[]>([]);
 
+  readonly contentLoading = signal<boolean>(true);
+  readonly contentError = signal<string | null>(null);
+
   readonly cookieConsent = signal<CookieConsentState>(getCookieConsent());
   readonly cookieModalOpen = signal<boolean>(false);
 
-  private hashListenerBound = false;
+  private listenersBound = false;
 
   init(): void {
-    if (!this.hashListenerBound && typeof window !== 'undefined') {
-      this.hashListenerBound = true;
-      window.addEventListener('hashchange', () => {
-        this.route.set(routeFromHash());
+    if (!this.listenersBound && typeof window !== 'undefined') {
+      this.listenersBound = true;
+      const syncFromLocation = () => {
+        this.route.set(resolveRouteFromLocation());
         this.syncSeoTags();
         this.trackCurrentRoute();
-      });
+      };
+      window.addEventListener('hashchange', syncFromLocation);
+      window.addEventListener('popstate', syncFromLocation);
     }
     void this.loadPublicContent();
     this.syncSeoTags();
@@ -80,7 +105,15 @@ export class AppStateService {
   }
 
   async loadPublicContent(): Promise<void> {
-    const res = await apiFetch<BootstrapResponse>('/api/site/bootstrap');
+    this.contentLoading.set(true);
+    this.contentError.set(null);
+
+    let res = await apiFetch<BootstrapResponse>('/api/site/bootstrap');
+    if (!res.ok) {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      res = await apiFetch<BootstrapResponse>('/api/site/bootstrap');
+    }
+
     if (res.ok && res.data) {
       this.settings.set(res.data.settings);
       this.seoConfigs.set(res.data.seo || []);
@@ -89,8 +122,35 @@ export class AppStateService {
       this.pages.set(res.data.pages || []);
       this.posts.set(res.data.posts || []);
       this.roles.set(res.data.roles || []);
-      this.syncSeoTags();
     }
+
+    // Defensive fallback if bootstrap failed or omitted any CMS/blog/career collections
+    if (!res.ok || this.pages().length === 0 || this.posts().length === 0 || this.roles().length === 0) {
+      const [pagesRes, postsRes, rolesRes] = await Promise.all([
+        this.pages().length === 0 ? apiFetch<{ pages: CmsPage[] }>('/api/cms/pages') : Promise.resolve(null),
+        this.posts().length === 0 ? apiFetch<{ posts: BlogPost[] }>('/api/blog') : Promise.resolve(null),
+        this.roles().length === 0 ? apiFetch<{ roles: CareerRole[] }>('/api/careers') : Promise.resolve(null),
+      ]);
+
+      if (pagesRes?.ok && pagesRes.data?.pages) {
+        this.pages.set(pagesRes.data.pages);
+      }
+      if (postsRes?.ok && postsRes.data?.posts) {
+        this.posts.set(postsRes.data.posts);
+      }
+      if (rolesRes?.ok && rolesRes.data?.roles) {
+        this.roles.set(rolesRes.data.roles);
+      }
+
+      if (!res.ok && !pagesRes?.ok && !postsRes?.ok && !rolesRes?.ok) {
+        this.contentError.set(
+          res.error || 'Unable to load site content from the server. Ensure the backend server is running.'
+        );
+      }
+    }
+
+    this.contentLoading.set(false);
+    this.syncSeoTags();
   }
 
   navigate(nextRoute: PublicRoute, service?: string): void {
@@ -100,7 +160,12 @@ export class AppStateService {
     }
     this.route.set(nextRoute);
     if (typeof window !== 'undefined') {
-      window.location.hash = nextRoute === 'home' ? '' : `#/${nextRoute}`;
+      const targetPath = nextRoute === 'home' ? '/' : `/${nextRoute}`;
+      try {
+        window.history.pushState({ route: nextRoute }, '', targetPath);
+      } catch {
+        window.location.hash = nextRoute === 'home' ? '' : `#/${nextRoute}`;
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     this.syncSeoTags();
