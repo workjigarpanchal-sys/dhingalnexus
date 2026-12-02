@@ -23,10 +23,16 @@ async function startServer() {
   initializeDatabase();
 
   const app = express();
+  const distDir = fs.existsSync(path.resolve(import.meta.dirname, 'dist', 'index.html'))
+    ? path.resolve(import.meta.dirname, 'dist')
+    : path.resolve(process.cwd(), 'dist');
   const isProd =
     process.env.NODE_ENV === 'production' ||
     Boolean(process.env.K_SERVICE) ||
-    process.env.npm_lifecycle_event === 'start';
+    process.env.npm_lifecycle_event === 'start' ||
+    (process.env.NODE_ENV !== 'development' &&
+      process.env.npm_lifecycle_event !== 'dev' &&
+      fs.existsSync(path.join(distDir, 'index.html')));
   const port = resolveServerPort();
 
   // Required for accurate req.ip / req.secure behind Cloud Run or reverse proxy
@@ -169,11 +175,14 @@ export class ErrorOverlay {}
         .catch(next);
     });
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
     if (fs.existsSync(distDir)) {
       app.use(express.static(distDir, { index: false }));
       app.get('*', (_req, res) => {
         res.sendFile(path.join(distDir, 'index.html'));
+      });
+    } else {
+      app.get('/', (_req, res) => {
+        res.status(200).send('Dhingal Nexus API running.');
       });
     }
   }

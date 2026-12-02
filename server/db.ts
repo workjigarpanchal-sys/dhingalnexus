@@ -1,40 +1,85 @@
 import Database from 'better-sqlite3';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { sanitizeRichHtml } from './security.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_PATH = path.join(DATA_DIR, 'dhingal_nexus.db');
-
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+function isDirWritable(dir: string): boolean {
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const probe = path.join(dir, `.probe-${process.pid}-${Date.now()}`);
+    fs.writeFileSync(probe, 'ok');
+    fs.rmSync(probe, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-function openDatabase(): InstanceType<typeof Database> {
+function resolveDbPath(): string {
+  const primaryDir = path.resolve(import.meta.dirname, '..', 'data');
+  const primaryDb = path.join(primaryDir, 'dhingal_nexus.db');
+
+  const dirOk = isDirWritable(primaryDir);
+  let dbFileWritable = true;
+  if (dirOk && fs.existsSync(primaryDb)) {
+    try {
+      fs.accessSync(primaryDb, fs.constants.R_OK | fs.constants.W_OK);
+    } catch {
+      dbFileWritable = false;
+    }
+  }
+
+  if (dirOk && dbFileWritable) {
+    return primaryDb;
+  }
+
+  // Fallback for read-only container layers or non-root Cloud Run runtime users
+  const fallbackDir = path.join(os.tmpdir(), 'dhingal-nexus-data');
+  if (!fs.existsSync(fallbackDir)) {
+    fs.mkdirSync(fallbackDir, { recursive: true });
+  }
+  const fallbackDb = path.join(fallbackDir, 'dhingal_nexus.db');
+  if (!fs.existsSync(fallbackDb) && fs.existsSync(primaryDb)) {
+    try {
+      fs.copyFileSync(primaryDb, fallbackDb);
+    } catch {
+      // Fresh DB will be initialized if primary is unreadable
+    }
+  }
+  console.warn(`[DB] Using writable fallback directory: ${fallbackDir}`);
+  return fallbackDb;
+}
+
+const DB_PATH = resolveDbPath();
+
+function openDatabaseAt(targetPath: string): InstanceType<typeof Database> {
   try {
-    const instance = new Database(DB_PATH);
+    const instance = new Database(targetPath);
     instance.pragma('journal_mode = WAL');
     instance.pragma('foreign_keys = ON');
     return instance;
   } catch (err) {
     console.warn('[DB] Recovering SQLite database after startup error:', err);
     for (const suffix of ['-wal', '-shm']) {
-      const sidecar = `${DB_PATH}${suffix}`;
+      const sidecar = `${targetPath}${suffix}`;
       if (fs.existsSync(sidecar)) {
         fs.rmSync(sidecar, { force: true });
       }
     }
     try {
-      const instance = new Database(DB_PATH);
+      const instance = new Database(targetPath);
       instance.pragma('journal_mode = WAL');
       instance.pragma('foreign_keys = ON');
       return instance;
     } catch {
-      if (fs.existsSync(DB_PATH)) {
-        fs.renameSync(DB_PATH, `${DB_PATH}.corrupt.${Date.now()}`);
+      if (fs.existsSync(targetPath)) {
+        fs.renameSync(targetPath, `${targetPath}.corrupt.${Date.now()}`);
       }
-      const instance = new Database(DB_PATH);
+      const instance = new Database(targetPath);
       instance.pragma('journal_mode = WAL');
       instance.pragma('foreign_keys = ON');
       return instance;
@@ -42,18 +87,19 @@ function openDatabase(): InstanceType<typeof Database> {
   }
 }
 
-export const db = openDatabase();
+export const db = openDatabaseAt(DB_PATH);
 
-function checkpointWalQuietly(): void {
+function handleShutdown(): void {
   try {
     db.pragma('wal_checkpoint(TRUNCATE)');
   } catch {
     // Ignore on shutdown
   }
+  process.exit(0);
 }
 
-process.once('SIGTERM', checkpointWalQuietly);
-process.once('SIGINT', checkpointWalQuietly);
+process.once('SIGTERM', handleShutdown);
+process.once('SIGINT', handleShutdown);
 
 export function initializeDatabase(): void {
   db.exec(`
