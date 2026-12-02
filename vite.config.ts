@@ -2,13 +2,16 @@ import { angular } from '@analogjs/vite-plugin-angular';
 import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+
+const CONFIG_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
   return {
     plugins: [
       angular({
-        tsconfig: path.resolve(import.meta.dirname, 'tsconfig.app.json'),
+        tsconfig: path.resolve(CONFIG_DIR, 'tsconfig.app.json'),
         liveReload: false,
       }),
       tailwindcss(),
@@ -19,8 +22,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
-          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
+          const distDir = path.resolve(CONFIG_DIR, 'dist');
+          const srcAssets = path.resolve(CONFIG_DIR, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
@@ -30,7 +33,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': import.meta.dirname,
+        '@': CONFIG_DIR,
       },
     },
     server: {

@@ -5,9 +5,12 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import helmet from 'helmet';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { initializeDatabase } from './server/db.ts';
 import { createApiRouter } from './server/routes.ts';
 import { apiSecurityHeaders, getAllowedOrigins, isHttpsRequest } from './server/security.ts';
+
+const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 function resolveServerPort(): number {
   const portArgIdx = process.argv.indexOf('--port');
@@ -23,8 +26,8 @@ async function startServer() {
   initializeDatabase();
 
   const app = express();
-  const distDir = fs.existsSync(path.resolve(import.meta.dirname, 'dist', 'index.html'))
-    ? path.resolve(import.meta.dirname, 'dist')
+  const distDir = fs.existsSync(path.resolve(ROOT_DIR, 'dist', 'index.html'))
+    ? path.resolve(ROOT_DIR, 'dist')
     : path.resolve(process.cwd(), 'dist');
   const explicitDev =
     process.env.NODE_ENV === 'development' || process.env.npm_lifecycle_event === 'dev';
@@ -32,6 +35,8 @@ async function startServer() {
     !explicitDev &&
     (process.env.NODE_ENV === 'production' ||
       process.env.npm_lifecycle_event === 'start' ||
+      process.env.npm_lifecycle_event === 'start:local' ||
+      process.env.npm_lifecycle_event === 'preview' ||
       Boolean(process.env.K_SERVICE) ||
       fs.existsSync(path.join(distDir, 'index.html')));
   const port = resolveServerPort();
@@ -242,8 +247,18 @@ export class ErrorOverlay {}
     });
   });
 
-  app.listen(port, '0.0.0.0', () => {
+  const httpServer = app.listen(port, '0.0.0.0', () => {
     console.log(`Dhingal Nexus server listening on http://0.0.0.0:${port}`);
+  });
+
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `Port ${port} is already in use. Stop the existing process or run with PORT=${port + 1}.`
+      );
+      process.exit(1);
+    }
+    throw err;
   });
 }
 

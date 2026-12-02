@@ -3,7 +3,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sanitizeRichHtml } from './security.ts';
+
+const DB_MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 function isDirWritable(dir: string): boolean {
   try {
@@ -20,7 +23,7 @@ function isDirWritable(dir: string): boolean {
 }
 
 function resolveDbPath(): string {
-  const primaryDir = path.resolve(import.meta.dirname, '..', 'data');
+  const primaryDir = path.resolve(DB_MODULE_DIR, '..', 'data');
   const primaryDb = path.join(primaryDir, 'dhingal_nexus.db');
 
   const dirOk = isDirWritable(primaryDir);
