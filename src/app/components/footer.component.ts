@@ -1,6 +1,26 @@
 import { Component, computed, input, output } from '@angular/core';
 import { safeExternalHref } from '../../lib/security.ts';
-import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
+import type { AnchorTarget, LogoConfig, PublicRoute, SiteSettings, SocialLink } from '../../types.ts';
+
+interface SitemapItem {
+  label: string;
+  anchor: AnchorTarget;
+}
+
+const DEFAULT_SOCIAL_LINKS: SocialLink[] = [
+  { platform: 'LinkedIn', url: 'https://linkedin.com/company/dhingal-nexus', enabled: true },
+  { platform: 'GitHub', url: 'https://github.com/dhingalnexus', enabled: true },
+  { platform: 'X', url: 'https://x.com/dhingalnexus', enabled: true },
+];
+
+const SITEMAP_ITEMS: SitemapItem[] = [
+  { label: 'Overview', anchor: 'top' },
+  { label: 'Services', anchor: 'services' },
+  { label: 'Expertise', anchor: 'expertise' },
+  { label: 'Technical FAQs', anchor: 'faqs' },
+  { label: 'Latest Blog', anchor: 'blog' },
+  { label: 'Contact Section', anchor: 'contact' },
+];
 
 @Component({
   selector: 'app-footer',
@@ -8,8 +28,9 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
   template: `
     <footer class="border-t border-slate-200 bg-white text-slate-600">
       <div class="mx-auto max-w-6xl px-6 py-14">
-        <div class="grid grid-cols-1 gap-10 md:grid-cols-4">
-          <div class="md:col-span-2">
+        <div class="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12">
+          <!-- Brand, Contact & Social Links -->
+          <div class="sm:col-span-2 lg:col-span-5">
             @if (safeFooterLogoUrl()) {
               <div
                 [class]="
@@ -31,25 +52,50 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
                 />
               </div>
             }
-            <p class="font-display text-lg font-bold tracking-tight text-[#0B1120]">
-              {{ brandName() }}
-            </p>
+
+            <a
+              href="#top"
+              (click)="handleAnchorClick($event, 'top')"
+              class="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-[#0B1120] transition-colors hover:text-[#1D4ED8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
+            >
+              @if (!safeFooterLogoUrl()) {
+                <svg
+                  class="h-7 w-7 shrink-0"
+                  viewBox="0 0 32 32"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect width="32" height="32" rx="7" fill="#0B1120" />
+                  <path
+                    d="M9.5 21.5V10.5L16 14.5L22.5 10.5V21.5"
+                    stroke="#FFFFFF"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <circle cx="16" cy="21" r="2.2" fill="#1D4ED8" />
+                </svg>
+              }
+              <span>{{ brandName() }}</span>
+            </a>
+
             <p class="mt-3 max-w-md text-sm leading-relaxed text-slate-600">{{ footerSummary() }}</p>
+
             <div class="mt-5 text-sm text-slate-600">
-              <p>
+              <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <a
                   [href]="'mailto:' + contactEmail()"
-                  class="font-medium text-[#0B1120] hover:text-[#1D4ED8] hover:underline"
+                  class="font-medium text-[#0B1120] hover:text-[#1D4ED8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
                   {{ contactEmail() }}
                 </a>
-                <span class="mx-2 text-slate-300" aria-hidden="true">·</span>
+                <span class="text-slate-300" aria-hidden="true">·</span>
                 <span>dhingalnexus.com</span>
               </p>
             </div>
 
             @if (socialLinks().length > 0) {
-              <div class="mt-5 flex flex-wrap items-center gap-2.5">
+              <div class="mt-5 flex flex-wrap items-center gap-2.5" aria-label="Social media links">
                 @for (social of socialLinks(); track social.platform) {
                   <a
                     [href]="social.safeHref"
@@ -57,7 +103,7 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
                     rel="noopener noreferrer nofollow"
                     [attr.aria-label]="social.platform"
                     [title]="social.platform"
-                    class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-[#1D4ED8] hover:bg-blue-50/50 hover:text-[#1D4ED8]"
+                    class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-[#1D4ED8] hover:bg-blue-50/50 hover:text-[#1D4ED8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
                   >
                     @switch (social.platform) {
                       @case ('LinkedIn') {
@@ -102,41 +148,42 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
             }
           </div>
 
-          <div>
-            <p class="text-xs font-semibold tracking-wider text-[#0B1120]">Solutions</p>
-            <ul class="mt-4 space-y-2.5 text-sm">
+          <!-- Sitemap Column: Quick In-Page Navigation -->
+          <nav class="lg:col-span-2" aria-label="Page sitemap">
+            <p class="text-xs font-semibold tracking-wider text-[#0B1120]">Sitemap</p>
+            <ul class="mt-4 space-y-2 text-sm">
+              @for (item of sitemapItems; track item.anchor) {
+                <li>
+                  <a
+                    [href]="'#' + item.anchor"
+                    (click)="handleAnchorClick($event, item.anchor)"
+                    class="inline-flex min-h-[32px] items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  >
+                    {{ item.label }}
+                  </a>
+                </li>
+              }
+            </ul>
+          </nav>
+
+          <!-- Company & Pages Column -->
+          <nav class="lg:col-span-2" aria-label="Company pages">
+            <p class="text-xs font-semibold tracking-wider text-[#0B1120]">Solutions &amp; Pages</p>
+            <ul class="mt-4 space-y-2 text-sm">
               <li>
                 <button
                   type="button"
                   (click)="navigate.emit('services')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
-                  AI Agents, RAG &amp; GenAI
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  (click)="navigate.emit('services')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
-                >
-                  Geek+ Warehouse Robotics
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  (click)="navigate.emit('services')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
-                >
-                  Magento, Shopify &amp; Laravel
+                  Services Catalog
                 </button>
               </li>
               <li>
                 <button
                   type="button"
                   (click)="navigate.emit('hire-us')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
                   Hire Us
                 </button>
@@ -144,8 +191,17 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
               <li>
                 <button
                   type="button"
+                  (click)="navigate.emit('about')"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                >
+                  About Us
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   (click)="navigate.emit('insights')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
                   Engineering Blog
                 </button>
@@ -154,7 +210,7 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
                 <button
                   type="button"
                   (click)="navigate.emit('careers')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
                   Careers
                 </button>
@@ -163,22 +219,23 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
                 <button
                   type="button"
                   (click)="navigate.emit('contact')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
-                  Contact
+                  Contact Page
                 </button>
               </li>
             </ul>
-          </div>
+          </nav>
 
-          <div>
+          <!-- Governance & Legal Column -->
+          <nav class="lg:col-span-3" aria-label="Governance and legal">
             <p class="text-xs font-semibold tracking-wider text-[#0B1120]">Governance &amp; Legal</p>
-            <ul class="mt-4 space-y-2.5 text-sm">
+            <ul class="mt-4 space-y-2 text-sm">
               <li>
                 <button
                   type="button"
                   (click)="navigate.emit('privacy')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
                   Legal &amp; Privacy Policy
                 </button>
@@ -187,7 +244,7 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
                 <button
                   type="button"
                   (click)="navigate.emit('terms')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
                   Terms &amp; Conditions
                 </button>
@@ -196,7 +253,7 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
                 <button
                   type="button"
                   (click)="navigate.emit('cookies')"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
                   Cookie Policy
                 </button>
@@ -205,13 +262,13 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
                 <button
                   type="button"
                   (click)="openCookieSettings.emit()"
-                  class="cursor-pointer hover:text-[#0B1120] hover:underline"
+                  class="inline-flex min-h-[32px] cursor-pointer items-center whitespace-nowrap transition-colors hover:text-[#0B1120] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
                   Cookie Settings
                 </button>
               </li>
             </ul>
-          </div>
+          </nav>
         </div>
 
         <div class="mt-12 flex flex-col gap-3 border-t border-slate-200 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
@@ -224,9 +281,11 @@ import type { LogoConfig, PublicRoute, SiteSettings } from '../../types.ts';
 })
 export class FooterComponent {
   readonly year = new Date().getFullYear();
+  readonly sitemapItems = SITEMAP_ITEMS;
 
   readonly settings = input<SiteSettings | null>(null);
   readonly navigate = output<PublicRoute>();
+  readonly anchorNavigate = output<AnchorTarget>();
   readonly openCookieSettings = output<void>();
 
   readonly brandName = computed(() => this.settings()?.brand_name || 'Dhingal Nexus');
@@ -253,9 +312,15 @@ export class FooterComponent {
   readonly contactEmail = computed(() => this.settings()?.contact_email || 'contact@dhingalnexus.com');
 
   readonly socialLinks = computed(() => {
-    const links = this.settings()?.social_links || [];
+    const s = this.settings();
+    const links = s ? s.social_links || [] : DEFAULT_SOCIAL_LINKS;
     return links
-      .map((s) => ({ ...s, safeHref: safeExternalHref(s.url) }))
-      .filter((s): s is typeof s & { safeHref: string } => s.enabled && Boolean(s.safeHref));
+      .map((item) => ({ ...item, safeHref: safeExternalHref(item.url) }))
+      .filter((item): item is typeof item & { safeHref: string } => item.enabled && Boolean(item.safeHref));
   });
+
+  handleAnchorClick(event: Event, anchor: AnchorTarget): void {
+    event.preventDefault();
+    this.anchorNavigate.emit(anchor);
+  }
 }

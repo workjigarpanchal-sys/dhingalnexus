@@ -11,6 +11,8 @@ export type PublicRoute =
   | 'cookies'
   | 'admin';
 
+export type AnchorTarget = 'top' | 'services' | 'expertise' | 'faqs' | 'blog' | 'contact';
+
 export type CookieConsentState = 'undecided' | 'essential' | 'analytics';
 
 export interface CmsPage {

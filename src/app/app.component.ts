@@ -42,9 +42,10 @@ import { ServicesPageComponent } from './pages/services-page.component.ts';
           [currentRoute]="state.route()"
           [settings]="state.settings()"
           (navigate)="state.navigate($event.route, $event.service)"
+          (anchorNavigate)="state.navigateToAnchor($event)"
         ></app-navbar>
 
-        <main class="flex-1">
+        <main class="flex-1 pt-16">
           @switch (state.route()) {
             @case ('home') {
               <app-home-page
@@ -132,6 +133,7 @@ import { ServicesPageComponent } from './pages/services-page.component.ts';
         <app-footer
           [settings]="state.settings()"
           (navigate)="state.navigate($event)"
+          (anchorNavigate)="state.navigateToAnchor($event)"
           (openCookieSettings)="state.cookieModalOpen.set(true)"
         ></app-footer>
 

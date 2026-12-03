@@ -15,7 +15,7 @@ import { ResilientImageComponent } from '../components/resilient-image.component
   standalone: true,
   imports: [LucideAngularModule, ResilientImageComponent],
   template: `
-    <div>
+    <div id="top" class="scroll-mt-20">
       <!-- Hero Split -->
       @if (sections().hero || sections().metrics) {
         <section class="border-b border-slate-200 bg-white">
@@ -117,7 +117,7 @@ import { ResilientImageComponent } from '../components/resilient-image.component
 
       <!-- Asymmetric Bento Capabilities -->
       @if (sections().services) {
-        <section class="mx-auto max-w-6xl px-6 py-20">
+        <section id="services" class="mx-auto max-w-6xl scroll-mt-20 px-6 py-20">
         <div class="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
           <div>
             <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">What We Do</p>
@@ -270,11 +270,11 @@ import { ResilientImageComponent } from '../components/resilient-image.component
       </section>
       }
 
-      <!-- Client Testimonials -->
-      @if (sections().testimonials && testimonials().length > 0) {
-        <section class="border-t border-slate-200 bg-white">
+      <!-- Expertise & Verified Outcomes -->
+      <section id="expertise" class="scroll-mt-20 border-t border-slate-200 bg-white">
+        @if (sections().testimonials && testimonials().length > 0) {
           <div class="mx-auto max-w-6xl px-6 py-20">
-            <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">Client Proof</p>
+            <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">Domain Expertise &amp; Proof</p>
             <h2 class="mt-2 font-display text-3xl font-bold tracking-tight text-[#0B1120]">
               Verified Engineering Outcomes
             </h2>
@@ -298,12 +298,23 @@ import { ResilientImageComponent } from '../components/resilient-image.component
               }
             </div>
           </div>
-        </section>
-      }
+        } @else {
+          <div class="mx-auto max-w-6xl px-6 py-16">
+            <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">Domain Expertise</p>
+            <h2 class="mt-2 font-display text-3xl font-bold tracking-tight text-[#0B1120]">
+              Applied AI, Warehouse Robotics &amp; Enterprise Commerce
+            </h2>
+            <p class="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600">
+              Our principal engineers bridge autonomous AI agents, Geek+ AMR fleet controllers,
+              and high-concurrency Magento, Shopify, Laravel, Python, and TypeScript systems.
+            </p>
+          </div>
+        }
+      </section>
 
       <!-- FAQ Section -->
       @if (sections().faqs && faqs().length > 0) {
-        <section class="border-t border-slate-200 bg-[#F8FAFC]">
+        <section id="faqs" class="scroll-mt-20 border-t border-slate-200 bg-[#F8FAFC]">
           <div class="mx-auto max-w-4xl px-6 py-20">
             <div class="text-center">
               <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">FAQ</p>
@@ -345,7 +356,7 @@ import { ResilientImageComponent } from '../components/resilient-image.component
 
       <!-- Latest Blog Preview -->
       @if (sections().blog) {
-        <section class="border-t border-slate-200 bg-white">
+        <section id="blog" class="scroll-mt-20 border-t border-slate-200 bg-white">
           <div class="mx-auto max-w-6xl px-6 py-20">
             <div class="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
               <div>
@@ -396,6 +407,49 @@ import { ResilientImageComponent } from '../components/resilient-image.component
           </div>
         </section>
       }
+      <!-- Contact Band -->
+      <section id="contact" class="scroll-mt-20 border-t border-slate-200 bg-[#F8FAFC]">
+        <div class="mx-auto flex max-w-6xl flex-col justify-between gap-8 px-6 py-16 lg:flex-row lg:items-center">
+          <div class="max-w-2xl">
+            <p class="text-xs font-semibold tracking-wide text-[#1D4ED8]">Contact</p>
+            <h2 class="mt-2 font-display text-3xl font-bold tracking-tight text-[#0B1120] [text-wrap:balance]">
+              Ready to Scope Your Engineering Build?
+            </h2>
+            <p class="mt-3 text-sm leading-relaxed text-slate-600">
+              Reach our Ahmedabad and global engineering desk directly at
+              <a
+                [href]="'mailto:' + contactEmail()"
+                class="font-medium text-[#0B1120] underline decoration-slate-300 underline-offset-4 hover:text-[#1D4ED8]"
+              >
+                {{ contactEmail() }}
+              </a>
+              or send a project brief with our interactive office map on the Contact page.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              (click)="navigate.emit({ route: 'contact' })"
+              class="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg bg-[#0B1120] px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#1D4ED8]"
+            >
+              Get in Touch
+              <lucide-icon [img]="ArrowRightIcon" class="h-4 w-4" [size]="16"></lucide-icon>
+            </button>
+            @if (safeCalendly()) {
+              <a
+                [href]="safeCalendly()!"
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-[#0B1120] transition-colors duration-150 hover:border-[#1D4ED8] hover:text-[#1D4ED8]"
+              >
+                <lucide-icon [img]="CalendarIcon" class="h-4 w-4" [size]="16"></lucide-icon>
+                Book Discovery Call
+              </a>
+            }
+          </div>
+        </div>
+      </section>
     </div>
   `,
 })
@@ -428,6 +482,9 @@ export class HomePageComponent {
     const url = s?.calendly_url;
     return url ? safeExternalHref(url) : null;
   });
+  readonly contactEmail = computed(
+    () => this.settings()?.contact_email || 'contact@dhingalnexus.com'
+  );
   readonly previewPosts = computed(() => this.posts().slice(0, 2));
 
   constructor() {

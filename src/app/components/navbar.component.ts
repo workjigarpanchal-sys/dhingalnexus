@@ -1,12 +1,22 @@
 import { Component, computed, HostListener, input, output, signal } from '@angular/core';
 import { ChevronDown, LucideAngularModule, Menu, X } from 'lucide-angular';
 import { safeExternalHref } from '../../lib/security.ts';
-import type { LogoConfig, NavMenuItem, NavSubMenuItem, PublicRoute, SiteSettings } from '../../types.ts';
+import type { AnchorTarget, LogoConfig, NavMenuItem, NavSubMenuItem, PublicRoute, SiteSettings } from '../../types.ts';
+
+export type { AnchorTarget };
+
+interface ResolvedHeaderItem {
+  id: string;
+  label: string;
+  route: PublicRoute;
+  anchor?: AnchorTarget;
+  children: NavSubMenuItem[];
+}
 
 const DEFAULT_NAV: NavMenuItem[] = [
   {
     id: 'nav-services',
-    label: 'What We Do',
+    label: 'Services',
     route: 'services',
     enabled: true,
     children: [
@@ -15,8 +25,8 @@ const DEFAULT_NAV: NavMenuItem[] = [
       { id: 'sub-commerce', label: 'Magento, Shopify & Laravel', route: 'services', enabled: true },
     ],
   },
+  { id: 'nav-expertise', label: 'Expertise', route: 'about', enabled: true, children: [] },
   { id: 'nav-blog', label: 'Blog', route: 'insights', enabled: true, children: [] },
-  { id: 'nav-about', label: 'About Us', route: 'about', enabled: true, children: [] },
   { id: 'nav-careers', label: 'Careers', route: 'careers', enabled: true, children: [] },
   { id: 'nav-contact', label: 'Contact', route: 'contact', enabled: true, children: [] },
 ];
@@ -26,13 +36,13 @@ const DEFAULT_NAV: NavMenuItem[] = [
   standalone: true,
   imports: [LucideAngularModule],
   template: `
-    <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div class="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-6 px-6 py-2">
-        <!-- Position: Left (default) -->
+    <header class="fixed inset-x-0 top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
+      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-6">
+        <!-- Zone 1: Brand Logo (Left default) -->
         @if (headerLogo().position === 'left') {
-          <button
-            type="button"
-            (click)="handleNav('home')"
+          <a
+            href="#top"
+            (click)="handleLogoClick($event)"
             class="inline-flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap text-left font-display text-lg font-bold tracking-tight text-[#0B1120] transition-colors hover:text-[#1D4ED8]"
           >
             @if (safeLogoUrl()) {
@@ -44,12 +54,29 @@ const DEFAULT_NAV: NavMenuItem[] = [
                 referrerpolicy="no-referrer"
                 class="rounded object-contain"
               />
+            } @else {
+              <svg
+                class="h-7 w-7 shrink-0"
+                viewBox="0 0 32 32"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect width="32" height="32" rx="7" fill="#0B1120" />
+                <path
+                  d="M9.5 21.5V10.5L16 14.5L22.5 10.5V21.5"
+                  stroke="#FFFFFF"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <circle cx="16" cy="21" r="2.2" fill="#1D4ED8" />
+              </svg>
             }
             <span>{{ logoText() }}</span>
-          </button>
+          </a>
         }
 
-        <!-- Dynamic single-line text navigation links with optional submenus -->
+        <!-- Zone 2: Single-line Anchor & Navigation Links -->
         <nav
           [class]="
             'hidden items-center gap-6 md:flex ' +
@@ -57,25 +84,41 @@ const DEFAULT_NAV: NavMenuItem[] = [
           "
           aria-label="Main navigation"
         >
-          @for (item of navItems(); track item.id) {
+          @for (item of headerLinks(); track item.id) {
             <div
               class="relative"
               (mouseenter)="onMouseEnterItem(item)"
               (mouseleave)="onMouseLeaveItem(item)"
             >
               <div class="flex items-center gap-0.5">
-                <button
-                  type="button"
-                  (click)="handleTopLevelClick(item)"
-                  [class]="
-                    'cursor-pointer whitespace-nowrap shrink-0 py-1 text-sm font-medium transition-colors ' +
-                    (isItemActive(item)
-                      ? 'text-[#0B1120] underline decoration-[#1D4ED8] decoration-2 underline-offset-8'
-                      : 'text-slate-600 hover:text-[#0B1120] hover:underline hover:decoration-slate-300 hover:underline-offset-8')
-                  "
-                >
-                  {{ item.label }}
-                </button>
+                @if (item.anchor) {
+                  <a
+                    [href]="'#' + item.anchor"
+                    (click)="handleAnchorClick($event, item.anchor)"
+                    [class]="
+                      'cursor-pointer whitespace-nowrap shrink-0 py-1 text-sm font-medium transition-colors ' +
+                      (activeAnchor() === item.anchor
+                        ? 'text-[#0B1120] underline decoration-[#1D4ED8] decoration-2 underline-offset-8'
+                        : 'text-slate-600 hover:text-[#0B1120] hover:underline hover:decoration-slate-300 hover:underline-offset-8')
+                    "
+                  >
+                    {{ item.label }}
+                  </a>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="handleNav(item.route)"
+                    [class]="
+                      'cursor-pointer whitespace-nowrap shrink-0 py-1 text-sm font-medium transition-colors ' +
+                      (isItemActive(item)
+                        ? 'text-[#0B1120] underline decoration-[#1D4ED8] decoration-2 underline-offset-8'
+                        : 'text-slate-600 hover:text-[#0B1120] hover:underline hover:decoration-slate-300 hover:underline-offset-8')
+                    "
+                  >
+                    {{ item.label }}
+                  </button>
+                }
+
                 @if (enabledChildren(item).length > 0) {
                   <button
                     type="button"
@@ -120,9 +163,9 @@ const DEFAULT_NAV: NavMenuItem[] = [
 
         <!-- Position: Center -->
         @if (headerLogo().position === 'center') {
-          <button
-            type="button"
-            (click)="handleNav('home')"
+          <a
+            href="#top"
+            (click)="handleLogoClick($event)"
             class="inline-flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap font-display text-lg font-bold tracking-tight text-[#0B1120] transition-colors hover:text-[#1D4ED8]"
           >
             @if (safeLogoUrl()) {
@@ -134,12 +177,29 @@ const DEFAULT_NAV: NavMenuItem[] = [
                 referrerpolicy="no-referrer"
                 class="rounded object-contain"
               />
+            } @else {
+              <svg
+                class="h-7 w-7 shrink-0"
+                viewBox="0 0 32 32"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect width="32" height="32" rx="7" fill="#0B1120" />
+                <path
+                  d="M9.5 21.5V10.5L16 14.5L22.5 10.5V21.5"
+                  stroke="#FFFFFF"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <circle cx="16" cy="21" r="2.2" fill="#1D4ED8" />
+              </svg>
             }
             <span>{{ logoText() }}</span>
-          </button>
+          </a>
         }
 
-        <!-- Right action cluster (includes Brand if position === 'right') -->
+        <!-- Zone 3: Right action cluster -->
         <div
           [class]="
             'flex shrink-0 items-center gap-4 ' +
@@ -147,9 +207,9 @@ const DEFAULT_NAV: NavMenuItem[] = [
           "
         >
           @if (headerLogo().position === 'right') {
-            <button
-              type="button"
-              (click)="handleNav('home')"
+            <a
+              href="#top"
+              (click)="handleLogoClick($event)"
               class="inline-flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap font-display text-lg font-bold tracking-tight text-[#0B1120] transition-colors hover:text-[#1D4ED8]"
             >
               @if (safeLogoUrl()) {
@@ -161,9 +221,26 @@ const DEFAULT_NAV: NavMenuItem[] = [
                   referrerpolicy="no-referrer"
                   class="rounded object-contain"
                 />
+              } @else {
+                <svg
+                  class="h-7 w-7 shrink-0"
+                  viewBox="0 0 32 32"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect width="32" height="32" rx="7" fill="#0B1120" />
+                  <path
+                    d="M9.5 21.5V10.5L16 14.5L22.5 10.5V21.5"
+                    stroke="#FFFFFF"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <circle cx="16" cy="21" r="2.2" fill="#1D4ED8" />
+                </svg>
               }
               <span>{{ logoText() }}</span>
-            </button>
+            </a>
           }
 
           <button
@@ -179,6 +256,7 @@ const DEFAULT_NAV: NavMenuItem[] = [
             (click)="mobileOpen.set(!mobileOpen())"
             class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 md:hidden"
             [attr.aria-label]="mobileOpen() ? 'Close navigation menu' : 'Open navigation menu'"
+            [attr.aria-expanded]="mobileOpen()"
           >
             <lucide-icon [img]="mobileOpen() ? XIcon : MenuIcon" class="h-5 w-5" [size]="20"></lucide-icon>
           </button>
@@ -186,22 +264,35 @@ const DEFAULT_NAV: NavMenuItem[] = [
       </div>
 
       @if (mobileOpen()) {
-        <div class="border-t border-slate-200 bg-white px-6 py-4 md:hidden">
-          <div class="flex flex-col gap-2">
-            @for (item of navItems(); track item.id) {
+        <div class="border-t border-slate-200 bg-white px-6 py-4 shadow-sm md:hidden">
+          <div class="flex flex-col gap-1">
+            @for (item of headerLinks(); track item.id) {
               <div>
-                <button
-                  type="button"
-                  (click)="handleNav(item.route)"
-                  [class]="
-                    'w-full py-2 text-left text-sm font-medium ' +
-                    (currentRoute() === item.route ? 'text-[#1D4ED8]' : 'text-slate-700')
-                  "
-                >
-                  {{ item.label }}
-                </button>
+                @if (item.anchor) {
+                  <a
+                    [href]="'#' + item.anchor"
+                    (click)="handleAnchorClick($event, item.anchor)"
+                    [class]="
+                      'block w-full py-2.5 text-left text-sm font-medium ' +
+                      (activeAnchor() === item.anchor ? 'text-[#1D4ED8]' : 'text-slate-700 hover:text-[#0B1120]')
+                    "
+                  >
+                    {{ item.label }}
+                  </a>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="handleNav(item.route)"
+                    [class]="
+                      'w-full py-2.5 text-left text-sm font-medium ' +
+                      (currentRoute() === item.route ? 'text-[#1D4ED8]' : 'text-slate-700 hover:text-[#0B1120]')
+                    "
+                  >
+                    {{ item.label }}
+                  </button>
+                }
                 @if (enabledChildren(item).length > 0) {
-                  <div class="ml-3 flex flex-col gap-1 border-l border-slate-200 pl-3 pb-1">
+                  <div class="ml-3 flex flex-col gap-1 border-l border-slate-200 pb-1 pl-3">
                     @for (sub of enabledChildren(item); track sub.id) {
                       <button
                         type="button"
@@ -218,7 +309,7 @@ const DEFAULT_NAV: NavMenuItem[] = [
             <button
               type="button"
               (click)="handleNav('hire-us')"
-              class="mt-2 inline-flex items-center justify-center rounded-lg bg-[#0B1120] px-4 py-2.5 text-sm font-medium text-white"
+              class="mt-3 inline-flex items-center justify-center rounded-lg bg-[#0B1120] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#1D4ED8]"
             >
               {{ ctaLabel() }}
             </button>
@@ -236,14 +327,63 @@ export class NavbarComponent {
   readonly currentRoute = input.required<PublicRoute>();
   readonly settings = input<SiteSettings | null>(null);
   readonly navigate = output<{ route: PublicRoute; service?: string }>();
+  readonly anchorNavigate = output<AnchorTarget>();
 
   readonly mobileOpen = signal(false);
   readonly openDropdownId = signal<string | null>(null);
+  readonly activeAnchor = signal<AnchorTarget | null>(null);
 
-  readonly navItems = computed(() => {
+  readonly headerLinks = computed<ResolvedHeaderItem[]>(() => {
     const s = this.settings();
-    const list = s?.nav_items?.length ? s.nav_items : DEFAULT_NAV;
-    return list.filter((item) => item.enabled);
+    const rawList = s?.nav_items?.length ? s.nav_items : DEFAULT_NAV;
+    const enabled = rawList.filter((item) => item.enabled);
+
+    const servicesSource = enabled.find(
+      (i) => i.route === 'services' || i.id === 'nav-services'
+    );
+    const contactSource = enabled.find(
+      (i) => i.route === 'contact' || i.id === 'nav-contact'
+    );
+
+    const resolved: ResolvedHeaderItem[] = [
+      {
+        id: 'anchor-services',
+        label: 'Services',
+        route: 'services',
+        anchor: 'services',
+        children: servicesSource?.children || DEFAULT_NAV[0].children || [],
+      },
+      {
+        id: 'anchor-expertise',
+        label: 'Expertise',
+        route: 'about',
+        anchor: 'expertise',
+        children: [],
+      },
+    ];
+
+    for (const item of enabled) {
+      if (item === servicesSource || item === contactSource) continue;
+      if (item.route === 'about' && item.label.toLowerCase() === 'expertise') continue;
+      if (resolved.length < 4 && (item.route === 'insights' || item.route === 'careers')) {
+        resolved.push({
+          id: item.id,
+          label: item.label,
+          route: item.route,
+          children: item.children || [],
+        });
+      }
+    }
+
+    resolved.push({
+      id: 'anchor-contact',
+      label: 'Contact',
+      route: 'contact',
+      anchor: 'contact',
+      children: contactSource?.children || [],
+    });
+
+    return resolved;
   });
 
   readonly logoText = computed(() => this.settings()?.logo_text || 'Dhingal Nexus');
@@ -275,22 +415,22 @@ export class NavbarComponent {
     this.mobileOpen.set(false);
   }
 
-  enabledChildren(item: NavMenuItem): NavSubMenuItem[] {
+  enabledChildren(item: ResolvedHeaderItem): NavSubMenuItem[] {
     return (item.children || []).filter((c) => c.enabled);
   }
 
-  isItemActive(item: NavMenuItem): boolean {
+  isItemActive(item: ResolvedHeaderItem): boolean {
     if (this.currentRoute() === item.route) return true;
     return this.enabledChildren(item).some((c) => c.route === this.currentRoute());
   }
 
-  onMouseEnterItem(item: NavMenuItem): void {
+  onMouseEnterItem(item: ResolvedHeaderItem): void {
     if (this.enabledChildren(item).length > 0) {
       this.openDropdownId.set(item.id);
     }
   }
 
-  onMouseLeaveItem(item: NavMenuItem): void {
+  onMouseLeaveItem(item: ResolvedHeaderItem): void {
     if (this.openDropdownId() === item.id) {
       this.openDropdownId.set(null);
     }
@@ -301,13 +441,24 @@ export class NavbarComponent {
     this.openDropdownId.set(this.openDropdownId() === id ? null : id);
   }
 
-  handleTopLevelClick(item: NavMenuItem): void {
-    this.handleNav(item.route);
+  handleLogoClick(event: Event): void {
+    event.preventDefault();
+    this.activeAnchor.set(null);
+    this.handleNav('home');
+  }
+
+  handleAnchorClick(event: Event, anchor: AnchorTarget): void {
+    event.preventDefault();
+    this.openDropdownId.set(null);
+    this.mobileOpen.set(false);
+    this.activeAnchor.set(anchor);
+    this.anchorNavigate.emit(anchor);
   }
 
   handleSubNav(sub: NavSubMenuItem): void {
     this.openDropdownId.set(null);
     this.mobileOpen.set(false);
+    this.activeAnchor.set(null);
     const service = sub.service?.trim() ? sub.service.trim() : undefined;
     this.navigate.emit({ route: sub.route, service });
   }
@@ -315,6 +466,7 @@ export class NavbarComponent {
   handleNav(route: PublicRoute, service?: string): void {
     this.openDropdownId.set(null);
     this.mobileOpen.set(false);
+    this.activeAnchor.set(null);
     this.navigate.emit({ route, service });
   }
 }

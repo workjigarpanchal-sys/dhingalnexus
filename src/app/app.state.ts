@@ -6,6 +6,7 @@ import {
   trackPageView,
 } from '../lib/security.ts';
 import type {
+  AnchorTarget,
   BlogPost,
   CareerRole,
   CmsPage,
@@ -170,6 +171,55 @@ export class AppStateService {
     }
     this.syncSeoTags();
     this.trackCurrentRoute();
+  }
+
+  navigateToAnchor(anchorId: AnchorTarget): void {
+    const scrollToTarget = () => {
+      if (anchorId === 'top') {
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+      if (typeof document === 'undefined') return;
+      const el = document.getElementById(anchorId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (anchorId === 'services') {
+        this.navigate('services');
+      } else if (anchorId === 'blog') {
+        this.navigate('insights');
+      } else if (anchorId === 'contact') {
+        this.navigate('contact');
+      }
+    };
+
+    const nextUrl = anchorId === 'top' ? '/' : `/#${anchorId}`;
+    if (this.route() !== 'home') {
+      this.selectedPost.set(null);
+      this.route.set('home');
+      if (typeof window !== 'undefined') {
+        try {
+          window.history.pushState({ route: 'home' }, '', nextUrl);
+        } catch {
+          window.location.hash = anchorId === 'top' ? '' : `#${anchorId}`;
+        }
+      }
+      this.syncSeoTags();
+      this.trackCurrentRoute();
+      setTimeout(scrollToTarget, 60);
+    } else {
+      if (typeof window !== 'undefined') {
+        try {
+          window.history.replaceState({ route: 'home' }, '', nextUrl);
+        } catch {
+          // Ignore history restriction
+        }
+      }
+      scrollToTarget();
+    }
   }
 
   selectPost(post: BlogPost | null): void {
